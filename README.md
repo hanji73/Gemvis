@@ -21,6 +21,10 @@ An on-device AI that automatically turns your chaotic file system into an intell
 
 > **Powered by Gemma 4 E2B-it** — The first truly portable LLM (~2GB) that makes on-device AI accessible to everyone.
 
+## 🎥 Demo Video
+
+**[▶️ Watch the demo on YouTube (1:49)](https://www.youtube.com/watch?v=AnukQ1isDCk)** — showcasing file analysis, knowledge graph, and natural language search!
+
 ![Gemvis dashboard — file status, 4-state badges, knowledge graph distribution, category stats](docs/images/dashboard-overview.png)
 
 ---

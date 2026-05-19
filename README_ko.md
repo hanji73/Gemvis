@@ -12,6 +12,10 @@
 
 > 🔒 **100% 로컬 동작** — 파일 내용과 대화가 외부 서버로 전송되지 않습니다.
 
+## 🎥 데모 영상
+
+**[▶️ YouTube 데모 영상 보기 (1:49)](https://www.youtube.com/watch?v=AnukQ1isDCk)** — 파일 분석, 지식그래프, 자연어 검색 소개!
+
 ![Gemvis 대시보드 — 전체 파일 현황, 4상태 배지, 지식그래프 노드 분포, 카테고리 집계](docs/images/dashboard-overview-kr.png)
 
 ---
