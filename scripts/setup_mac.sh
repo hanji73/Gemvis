@@ -6,9 +6,11 @@
 #   ./scripts/setup_mac.sh --no-frontend    # 프론트 빌드 스킵
 #   ./scripts/setup_mac.sh --no-llama       # llama.cpp 설치 스킵 (이미 있음)
 #   ./scripts/setup_mac.sh --build-llama    # third_party에 직접 빌드 (Linux/Mac)
-#   ./scripts/setup_mac.sh --gpu cuda       # CUDA 빌드 (--build-llama 와 함께)
+#   ./scripts/setup_mac.sh --gpu auto       # 하드웨어 자동 감지 (기본)
+#   ./scripts/setup_mac.sh --gpu cuda       # CUDA 강제 (--build-llama 와 함께)
 #   ./scripts/setup_mac.sh --gpu metal      # Metal (Apple Silicon)
 #   ./scripts/setup_mac.sh --gpu vulkan     # Vulkan
+#   ./scripts/setup_mac.sh --diagnose        # 감지 결과만 출력
 
 set -euo pipefail
 
@@ -28,14 +30,19 @@ esac
 INSTALL_FRONTEND=1
 INSTALL_LLAMA=1
 BUILD_LLAMA=0
-GPU_BACKEND="cpu"
+GPU_BACKEND="auto"
+DIAGNOSE=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-frontend) INSTALL_FRONTEND=0; shift ;;
         --no-llama)    INSTALL_LLAMA=0; shift ;;
         --build-llama) BUILD_LLAMA=1; shift ;;
-        --gpu)         GPU_BACKEND="$2"; shift 2 ;;
+        --gpu)
+            [ $# -ge 2 ] || { echo "--gpu 값 필요: auto|cpu|cuda|metal|vulkan"; exit 1; }
+            GPU_BACKEND="$2"; shift 2
+            ;;
+        --diagnose)    DIAGNOSE=1; shift ;;
         -h|--help)     grep '^#' "$0" | head -15; exit 0 ;;
         *) echo "알 수 없는 옵션: $1"; exit 1 ;;
     esac
@@ -47,6 +54,45 @@ ok()   { echo "   ✅ $*"; }
 warn() { echo "   ⚠️  $*"; }
 fail() { echo ""; echo "   ❌ $*"; echo ""; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+
+is_wsl() {
+    [ "$PLATFORM" = "linux" ] && grep -qi microsoft /proc/version 2>/dev/null
+}
+
+detect_gpu_backend() {
+    local requested="$1"
+    case "$requested" in
+        cpu|cuda|metal|vulkan) printf '%s\n' "$requested"; return ;;
+        auto) ;;
+        *) fail "지원하지 않는 GPU backend: $requested (auto|cpu|cuda|metal|vulkan)" ;;
+    esac
+
+    if [ "$PLATFORM" = "macos" ] && [ "$(uname -m)" = "arm64" ]; then
+        printf '%s\n' "metal"
+    elif [ "$PLATFORM" = "linux" ] \
+        && have nvidia-smi \
+        && nvidia-smi -L >/dev/null 2>&1 \
+        && have nvcc; then
+        printf '%s\n' "cuda"
+    else
+        printf '%s\n' "cpu"
+    fi
+}
+
+REQUESTED_GPU_BACKEND="$GPU_BACKEND"
+GPU_BACKEND="$(detect_gpu_backend "$REQUESTED_GPU_BACKEND")"
+
+if [ "$DIAGNOSE" -eq 1 ]; then
+    echo "platform=$PLATFORM"
+    if is_wsl; then echo "wsl=true"; else echo "wsl=false"; fi
+    echo "requested_backend=$REQUESTED_GPU_BACKEND"
+    echo "selected_backend=$GPU_BACKEND"
+    if have nvidia-smi; then
+        nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null | sed 's/^/gpu=/' || true
+    fi
+    if have nvcc; then echo "nvcc=$(command -v nvcc)"; fi
+    exit 0
+fi
 
 # ----------- Pre-check: Git -----------
 if ! have git; then
@@ -94,7 +140,7 @@ if ! have "$PYTHON"; then
     fail "Python 설치 후 재실행"
 fi
 
-echo "Gemvis setup 시작 (platform=$PLATFORM, python=$PYTHON)"
+echo "Gemvis setup 시작 (platform=$PLATFORM, python=$PYTHON, backend=$GPU_BACKEND)"
 
 # ----------- 1. .env 생성 -----------
 step "1/4  .env 생성"
@@ -104,6 +150,12 @@ if [ ! -f .env ]; then
 LLM_BASE_URL=http://127.0.0.1:8080/v1
 LLM_API_KEY=none
 LLM_MODEL=unsloth/gemma-4-E2B-it-GGUF:Q4_K_M
+# 로컬 GGUF를 직접 지정하려면 주석 해제
+# LLM_MODEL_PATH=$ROOT/models/gemma-4-e2b/gemma-4-E2B-it-Q4_K_M.gguf
+
+# 자동값을 바꾸려면 설정 (GPU: 기본 8K~16K, CPU: 4K)
+# LLAMA_CTX_SIZE=16384
+# LLAMA_PARALLEL=2
 
 # 감시 폴더 (기본: ~/gemvis_watch)
 GEMVIS_WATCH_DIR=$HOME/gemvis_watch
@@ -141,8 +193,6 @@ ok "백엔드 의존성 설치 완료"
 step "3/4  llama.cpp 설치"
 if [ "$INSTALL_LLAMA" -eq 0 ]; then
     ok "--no-llama 옵션 (스킵)"
-elif have llama-server; then
-    ok "llama-server 이미 설치됨: $(command -v llama-server)"
 elif [ "$BUILD_LLAMA" -eq 1 ]; then
     have git || fail "git 없음"
     have cmake || fail "cmake 없음"
@@ -150,16 +200,29 @@ elif [ "$BUILD_LLAMA" -eq 1 ]; then
     if [ ! -d "$LLAMA_DIR/.git" ]; then
         git clone --depth 1 https://github.com/ggerganov/llama.cpp.git "$LLAMA_DIR"
     fi
-    CMAKE_FLAGS=()
+    CMAKE_FLAGS=(
+        -DGGML_CUDA=OFF
+        -DGGML_METAL=OFF
+        -DGGML_VULKAN=OFF
+    )
     case "$GPU_BACKEND" in
-        cuda)   CMAKE_FLAGS=(-DGGML_CUDA=ON) ;;
-        metal)  CMAKE_FLAGS=(-DGGML_METAL=ON) ;;
-        vulkan) CMAKE_FLAGS=(-DGGML_VULKAN=ON) ;;
+        cuda)
+            have nvcc || fail "CUDA toolkit(nvcc) 없음. --gpu cpu 또는 CUDA toolkit 설치 필요"
+            CMAKE_FLAGS[0]=-DGGML_CUDA=ON
+            ;;
+        metal)
+            [ "$PLATFORM" = "macos" ] || fail "Metal은 macOS에서만 지원"
+            CMAKE_FLAGS[1]=-DGGML_METAL=ON
+            ;;
+        vulkan) CMAKE_FLAGS[2]=-DGGML_VULKAN=ON ;;
     esac
+    ok "llama.cpp build backend: $GPU_BACKEND"
     cmake -S "$LLAMA_DIR" -B "$LLAMA_DIR/build" -DCMAKE_BUILD_TYPE=Release "${CMAKE_FLAGS[@]:-}"
     cmake --build "$LLAMA_DIR/build" --config Release -j --target llama-cli llama-server
     ok "llama.cpp 빌드 완료: $LLAMA_DIR/build/bin/"
-    warn "PATH 등록 필요: export PATH=\"$ROOT/$LLAMA_DIR/build/bin:\$PATH\""
+    ok "start_mac.sh가 project-local binary를 자동 사용 (PATH 등록 불필요)"
+elif have llama-server; then
+    ok "llama-server 이미 설치됨: $(command -v llama-server)"
 else
     case "$PLATFORM" in
         windows)
@@ -229,5 +292,5 @@ cat <<EOF
 다음 단계:
   ./scripts/start_mac.sh
 
-첫 실행 시 Gemma 4 모델 (~2GB)이 자동 다운로드됩니다.
+로컬 모델이 없으면 첫 실행 시 Gemma 4 모델을 project-local cache에 다운로드합니다.
 EOF
