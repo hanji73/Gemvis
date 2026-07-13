@@ -163,6 +163,8 @@ GEMVIS_WATCH_DIR=$HOME/gemvis_watch
 # 그래프/임베딩 저장 (기본: ~/.gemvis/)
 # GEMVIS_GRAPH_PATH=$HOME/.gemvis/graph.ttl
 # GEMVIS_EMBEDDINGS_PATH=$HOME/.gemvis/embeddings.npz
+# GEMVIS_EMBEDDING_MODEL_PATH=$ROOT/models/embeddinggemma-300m
+# GEMVIS_SEMANTIC_OUTPUT_DIR=$HOME/Gemvis\ Semantic\ Folders
 EOF
     ok ".env 생성"
 else

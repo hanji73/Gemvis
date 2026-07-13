@@ -121,7 +121,16 @@ GRAPH_PATH = Path(os.environ.get("GEMVIS_GRAPH_PATH", Path.home() / ".gemvis" / 
 EMBEDDINGS_PATH = Path(os.environ.get("GEMVIS_EMBEDDINGS_PATH", Path.home() / ".gemvis" / "embeddings.npz"))
 EMBEDDING_MODEL = os.environ.get(
     "GEMVIS_EMBEDDING_MODEL",
-    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    "google/embeddinggemma-300m",
+)
+EMBEDDING_MODEL_PATH = Path(
+    os.environ.get("GEMVIS_EMBEDDING_MODEL_PATH", PROJECT_ROOT / "models" / "embeddinggemma-300m")
+)
+SEMANTIC_FOLDERS_STATE_DIR = Path(
+    os.environ.get("GEMVIS_SEMANTIC_STATE_DIR", Path.home() / ".gemvis" / "semantic_folders")
+)
+SEMANTIC_FOLDERS_OUTPUT_DIR = Path(
+    os.environ.get("GEMVIS_SEMANTIC_OUTPUT_DIR", Path.home() / "Gemvis Semantic Folders")
 )
 EVENTS_PATH = Path(os.environ.get("GEMVIS_EVENTS_PATH", Path.home() / ".gemvis" / "events.ttl"))
 

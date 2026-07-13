@@ -36,3 +36,11 @@ models:
     size_gb: 8
     purpose: "BF16 — 양자화 없음 (벤치마크용)"
     requires_auth: false
+
+  # === 의미 인덱싱 / 클러스터링 ===
+  embeddinggemma-300m:
+    repo_id: google/embeddinggemma-300m
+    local_dir: models/embeddinggemma-300m
+    size_gb: 0.6
+    purpose: "다국어 문서 임베딩·의미 클러스터링 (로컬 전용)"
+    requires_auth: true

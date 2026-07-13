@@ -44,6 +44,7 @@ from gemvis.scheduler import SummaryScheduler
 from gemvis.chat import ChatEngine
 from gemvis import tasks as tasks_store
 from gemvis.graph_analytics import GraphAnalytics
+from gemvis.semantic_folders import EmbeddingGemmaEncoder, SemanticFolderService
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ insight_service: InsightService | None = None
 event_log: EventLog | None = None
 work_schedule: WorkSchedule | None = None
 scheduler: SummaryScheduler | None = None
+semantic_folder_service: SemanticFolderService | None = None
 recent_insights: list[GemInsight] = []
 
 
@@ -76,7 +78,7 @@ def _warmup_embedding_model(graph_ref: KnowledgeGraph):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global graph, watcher, search_engine, chat_engine, analytics, insight_service, event_log, work_schedule, scheduler
+    global graph, watcher, search_engine, chat_engine, analytics, insight_service, event_log, work_schedule, scheduler, semantic_folder_service
     config.ensure_dirs()
     graph = KnowledgeGraph()
     # v2 crash recovery: any file nodes stuck in "processing" from a prior
@@ -94,6 +96,14 @@ async def lifespan(app: FastAPI):
     chat_engine = ChatEngine(search_engine)
     analytics = GraphAnalytics(graph)
     insight_service = InsightService(graph, event_log, work_schedule)
+    semantic_folder_service = SemanticFolderService(
+        state_dir=config.SEMANTIC_FOLDERS_STATE_DIR,
+        output_root=config.SEMANTIC_FOLDERS_OUTPUT_DIR,
+        encoder=EmbeddingGemmaEncoder(
+            model_name=config.EMBEDDING_MODEL,
+            local_dir=config.EMBEDDING_MODEL_PATH,
+        ),
+    )
     watcher = FileWatcher(
         graph,
         on_file_processed=lambda r: recent_insights.append(r),
@@ -108,13 +118,6 @@ async def lifespan(app: FastAPI):
         logger.warning("Failed to auto-start watcher: %s", e)
     scheduler = SummaryScheduler(graph, event_log, work_schedule)
     scheduler.start()
-    # Warm up embedding model in background (non-blocking startup)
-    threading.Thread(
-        target=_warmup_embedding_model,
-        args=(graph,),
-        daemon=True,
-        name="embedding-warmup",
-    ).start()
     logger.info("Gemvis initialized")
     yield
     if scheduler:
@@ -160,6 +163,10 @@ class PreferencesUpdate(BaseModel):
     llm_max_tokens: int | None = None
     llm_top_p: float | None = None
     llm_top_k: int | None = None
+
+
+class SemanticFolderIndexRequest(BaseModel):
+    cluster_count: int | None = None
 
 
 # ── Tasks (calendar to-do) ──────────────────────────────────────
@@ -1357,6 +1364,37 @@ def browse_dirs(path: str | None = None):
 
     parent = str(resolved.parent) if resolved.parent != resolved else None
     return {"current": resolved_str, "parent": parent, "dirs": subdirs, "error": None}
+
+
+# ── Embedding-first semantic folders ───────────────────────────
+
+@app.get("/api/semantic-folders")
+def get_semantic_folders():
+    if not semantic_folder_service:
+        raise HTTPException(status_code=503, detail="Semantic folder service not initialized")
+    return semantic_folder_service.status()
+
+
+@app.post("/api/semantic-folders/index", status_code=202)
+def start_semantic_folder_index(req: SemanticFolderIndexRequest):
+    if not semantic_folder_service or not graph:
+        raise HTTPException(status_code=503, detail="Semantic folder service not initialized")
+    if req.cluster_count is not None and not 1 <= req.cluster_count <= 100:
+        raise HTTPException(status_code=400, detail="cluster_count must be between 1 and 100")
+    records = graph.get_file_nodes()
+    if not semantic_folder_service.start_build(records, cluster_count=req.cluster_count):
+        raise HTTPException(status_code=409, detail="Semantic indexing is already running")
+    return {"status": "accepted", **semantic_folder_service.status()}
+
+
+@app.post("/api/semantic-folders/materialize")
+def materialize_semantic_folders():
+    if not semantic_folder_service:
+        raise HTTPException(status_code=503, detail="Semantic folder service not initialized")
+    try:
+        return semantic_folder_service.materialize()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 # ── Static file serving (React build) ───────────────────────────
