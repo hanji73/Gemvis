@@ -17,6 +17,15 @@ import os
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
+REGISTRY_PATH = ROOT / "scripts" / "models.yaml"
+_user_hf_home = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface"))
+os.environ.setdefault("HF_TOKEN_PATH", str(_user_hf_home / "token"))
+os.environ.setdefault("HF_HOME", str(ROOT / "models" / ".cache" / "huggingface"))
+# hf-xet currently fails on some WSL filesystems while reconstructing large
+# gated files. The regular authenticated HTTP path is slower but reliable.
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+
 try:
     import yaml
     from huggingface_hub import hf_hub_download, snapshot_download
@@ -30,11 +39,6 @@ except ImportError as exc:
         f"❌ 필요한 패키지 누락: {exc.name}\n"
         f"   pip install -r scripts/requirements.txt"
     )
-
-
-ROOT = Path(__file__).resolve().parent.parent
-REGISTRY_PATH = ROOT / "scripts" / "models.yaml"
-
 
 def load_registry() -> dict:
     if not REGISTRY_PATH.exists():
@@ -89,7 +93,7 @@ def download_one(name: str, spec: dict, token: str | None) -> Path:
         sys.exit(
             f"\n❌ {repo_id} 접근 거부.\n"
             f"   1) https://huggingface.co/{repo_id} 방문 → 라이선스 동의\n"
-            f"   2) huggingface-cli login  또는  export HF_TOKEN=hf_xxx"
+            f"   2) hf auth login  또는  export HF_TOKEN=hf_xxx"
         )
     except RepositoryNotFoundError:
         sys.exit(
@@ -150,7 +154,7 @@ def main() -> None:
     token = resolve_token()
     needs_auth = any(all_models[n].get("requires_auth") for n in targets)
     if needs_auth and not token:
-        print("⚠️  일부 모델이 인증 필요. huggingface-cli login 또는 HF_TOKEN 설정.\n")
+        print("ℹ️  인증 모델: 기존 `hf auth login` 토큰 또는 HF_TOKEN을 사용합니다.\n")
 
     total_gb = sum(all_models[n].get("size_gb", 0) for n in targets)
     print(f"🚀 {len(targets)}개 모델 다운로드 (총 ~{total_gb}GB)\n")

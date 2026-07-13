@@ -1,17 +1,18 @@
-"""Local sentence embeddings for semantic re-ranking in search.
+"""EmbeddingGemma vectors for semantic re-ranking in search.
 
-Uses a multilingual sentence-transformer to embed file summaries/tags and
-store them alongside the knowledge graph. Embeddings live in a single
-numpy .npz file keyed by node ID.
+Document and query vectors use EmbeddingGemma's distinct retrieval routes.
+The model can be shared with semantic folder clustering so only one local
+model instance needs to occupy memory.
 """
 
 import logging
-import threading
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
-from gemvis.config import EMBEDDINGS_PATH, EMBEDDING_MODEL
+from gemvis.config import EMBEDDINGS_PATH, EMBEDDING_MODEL, EMBEDDING_MODEL_PATH
+from gemvis.semantic_folders import EmbeddingGemmaEncoder
 
 logger = logging.getLogger(__name__)
 
@@ -19,36 +20,36 @@ logger = logging.getLogger(__name__)
 class EmbeddingStore:
     """File node → vector mapping with lazy model load + disk persistence."""
 
-    def __init__(self, path: str | Path | None = None, model_name: str | None = None):
+    def __init__(
+        self,
+        path: str | Path | None = None,
+        model_name: str | None = None,
+        model_path: str | Path | None = None,
+        encoder: Any | None = None,
+    ):
         self.path = Path(path) if path else EMBEDDINGS_PATH
-        self.model_name = model_name or EMBEDDING_MODEL
-        self._model = None
-        self._model_lock = threading.Lock()
+        self.encoder = encoder or EmbeddingGemmaEncoder(
+            model_name=model_name or EMBEDDING_MODEL,
+            local_dir=model_path or EMBEDDING_MODEL_PATH,
+        )
+        self.model_name = self.encoder.model_name
         self._ids: list[str] = []
         self._vectors: np.ndarray | None = None  # shape (N, dim)
         self.load()
 
     # ── model ──────────────────────────────────────────────────────
 
-    def _get_model(self):
-        """Lazy-load sentence-transformer (first call blocks ~5s)."""
-        if self._model is not None:
-            return self._model
-        with self._model_lock:
-            if self._model is None:
-                import os
-                os.environ.setdefault("HF_HUB_OFFLINE", "1")
-                os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-                from sentence_transformers import SentenceTransformer
-                logger.info("Loading embedding model: %s", self.model_name)
-                self._model = SentenceTransformer(self.model_name)
-        return self._model
+    def encode_document(self, text: str) -> np.ndarray:
+        """Encode one indexed document using the retrieval-document prompt."""
+        return np.asarray(self.encoder.encode_documents([text])[0], dtype=np.float32)
+
+    def encode_query(self, text: str) -> np.ndarray:
+        """Encode one search query using the retrieval-query prompt."""
+        return np.asarray(self.encoder.encode_queries([text])[0], dtype=np.float32)
 
     def encode(self, text: str) -> np.ndarray:
-        """Encode a single text into a normalized vector."""
-        model = self._get_model()
-        vec = model.encode(text, normalize_embeddings=True)
-        return np.asarray(vec, dtype=np.float32)
+        """Backward-compatible alias for document encoding."""
+        return self.encode_document(text)
 
     # ── storage ────────────────────────────────────────────────────
 
@@ -59,6 +60,9 @@ class EmbeddingStore:
             return
         try:
             data = np.load(self.path, allow_pickle=False)
+            if "model_name" not in data.files or str(data["model_name"]) != self.model_name:
+                logger.info("Discarding embeddings created by a different or unknown model")
+                return
             # Convert numpy strings back to plain str for consistent comparisons
             self._ids = [str(x) for x in data["ids"]]
             self._vectors = data["vectors"].astype(np.float32)
@@ -81,6 +85,7 @@ class EmbeddingStore:
             self.path,
             ids=np.array(self._ids),
             vectors=self._vectors,
+            model_name=np.asarray(self.model_name),
         )
 
     # ── operations ─────────────────────────────────────────────────
@@ -90,7 +95,7 @@ class EmbeddingStore:
         if not text or not text.strip():
             return
         try:
-            vec = self.encode(text)
+            vec = self.encode_document(text)
         except Exception as e:
             logger.error("Failed to encode text for %s: %s", node_id, e)
             return
@@ -142,7 +147,7 @@ class EmbeddingStore:
         if self._vectors is None or not self._ids or not query.strip():
             return {}
         try:
-            qvec = self.encode(query)
+            qvec = self.encode_query(query)
         except Exception as e:
             logger.error("Query encode failed: %s", e)
             return {}

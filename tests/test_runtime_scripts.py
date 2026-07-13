@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,6 +43,40 @@ def _fake_llama_server(tmp_path: Path) -> Path:
 
 
 class RuntimeScriptTests(unittest.TestCase):
+    def test_model_downloader_defaults_to_project_local_huggingface_cache(self) -> None:
+        """Use project-local model cache while retaining the user's login token."""
+        with tempfile.TemporaryDirectory() as home:
+            env = os.environ.copy()
+            env["HOME"] = home
+            env.pop("HF_HOME", None)
+            env.pop("HF_TOKEN_PATH", None)
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import os; import scripts.download_models; "
+                    "print(os.environ['HF_HOME']); print(os.environ['HF_TOKEN_PATH']); "
+                    "print(os.environ['HF_HUB_DISABLE_XET'])",
+                ],
+                cwd=ROOT,
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(
+                [
+                    str(ROOT / "models" / ".cache" / "huggingface"),
+                    str(Path(home) / ".cache" / "huggingface" / "token"),
+                    "1",
+                ],
+                result.stdout.splitlines(),
+            )
+
     def test_start_diagnose_resolves_explicit_local_runtime(self) -> None:
         """A local model and binary must be usable without PATH or network access."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -121,9 +156,24 @@ class RuntimeScriptTests(unittest.TestCase):
                 "app": "gemvis.api:app",
                 "host": "0.0.0.0",
                 "port": 18000,
-                "reload": True,
+                "reload": False,
             },
         )
+
+    def test_run_py_enables_narrow_reload_only_when_requested(self) -> None:
+        called: dict[str, object] = {}
+
+        def fake_run(app: str, **kwargs) -> None:
+            called["app"] = app
+            called.update(kwargs)
+
+        with patch.dict(os.environ, {"GEMVIS_DEV_RELOAD": "1"}), patch.object(
+            uvicorn, "run", fake_run
+        ):
+            runpy.run_path(str(ROOT / "run.py"), run_name="__main__")
+
+        self.assertTrue(called["reload"])
+        self.assertEqual(["gemvis"], called["reload_dirs"])
 
 
 if __name__ == "__main__":

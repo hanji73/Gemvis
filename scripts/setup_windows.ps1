@@ -126,7 +126,7 @@ if (-not (Test-Path "venv")) {
 $venvPython = ".\venv\Scripts\python.exe"
 Write-Host "   Upgrading pip ..."
 & $venvPython -m pip install --upgrade pip
-Write-Host "   Installing requirements.txt (this takes 1-3 minutes; sentence-transformers ~120MB) ..."
+Write-Host "   Installing requirements.txt (ML dependencies may take 1-3 minutes) ..."
 & $venvPython -m pip install -r requirements.txt
 Ok "Backend dependencies installed"
 
