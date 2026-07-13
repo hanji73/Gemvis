@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api';
 import type { FileListResponse, AnalysisStatus } from '../types';
+import SemanticOrganizerPanel from '../SemanticOrganizerPanel';
 
 const NODE_COLORS: Record<string, string> = {
   file: 'var(--node-file)',
@@ -215,6 +216,10 @@ export default function Dashboard() {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="bento-grid semantic-organizer-grid">
+        <SemanticOrganizerPanel />
       </div>
 
       <div className="bento-grid">

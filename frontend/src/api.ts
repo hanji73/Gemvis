@@ -8,6 +8,8 @@ import type {
   ChatResponse, SSEEvent, SearchFileContext,
   Task, TaskListResponse, TaskEvaluateResponse, TaskProgressResponse,
   NodeInsights, BrowseDirsResponse,
+  SemanticFolderStatus, SemanticMaterializeResult,
+  SemanticFolderIndexOptions,
 } from './types';
 
 const BASE = '/api';
@@ -178,6 +180,28 @@ export const api = {
     request<FileRecord>(`/file/${encodeURIComponent(fileId)}/regenerate`, { method: 'POST' }),
   retryFailedFiles: () =>
     request<{ status: string; count: number }>('/files/retry-failed', { method: 'POST' }),
+
+  semanticFolders: {
+    status: () => request<SemanticFolderStatus>('/semantic-folders'),
+    startIndex: (options?: number | SemanticFolderIndexOptions) => {
+      const body: SemanticFolderIndexOptions = typeof options === 'number'
+        ? { cluster_count: options }
+        : (options ?? {});
+      return request<SemanticFolderStatus>('/semantic-folders/index', {
+        method: 'POST',
+        body: JSON.stringify({
+          cluster_count: body.cluster_count ?? null,
+          domain_count: body.domain_count ?? null,
+          topic_count_per_purpose: body.topic_count_per_purpose,
+          purpose_confidence_min: body.purpose_confidence_min ?? null,
+          purpose_margin_min: body.purpose_margin_min ?? null,
+          include_legacy_clusters: body.include_legacy_clusters,
+        }),
+      });
+    },
+    materialize: () =>
+      request<SemanticMaterializeResult>('/semantic-folders/materialize', { method: 'POST' }),
+  },
 
   // ── Tasks (calendar to-do) ────────────────────────────────────
   tasks: {

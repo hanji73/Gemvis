@@ -102,7 +102,7 @@ gemvis/
   insight.py            # GemInsight dataclass + Gemma 4 tool calling
   llm_client.py         # OpenAI-compatible LLM client wrapper
   knowledge_graph.py    # rdflib-based KG + SPARQL query engine (TTL/RDF)
-  embeddings.py         # Local sentence-transformer embeddings store
+  embeddings.py         # Local EmbeddingGemma search-vector store
   watcher.py            # Filesystem watching (watchdog) + 2-stage hydration
   search.py             # Hybrid search (LLM intent + KG + embedding re-rank)
 
@@ -319,7 +319,15 @@ python3.11 -m venv venv
 pip install -r requirements.txt
 ```
 
-The first run downloads the sentence-transformer model (~120 MB) to `~/.cache/huggingface/hub/`.
+Semantic folders and vector re-ranking use `google/embeddinggemma-300m` (~1.3 GB). Accept the
+[Gemma license](https://huggingface.co/google/embeddinggemma-300m), authenticate locally, and download it once:
+
+```bash
+venv/bin/hf auth login
+venv/bin/python scripts/download_models.py embeddinggemma-300m
+```
+
+The snapshot is stored under `models/embeddinggemma-300m/`; Hugging Face's working cache stays project-local under `models/.cache/huggingface/`.
 
 > ⚠️ **Python 3.13 / 3.14 have pyparsing issues** — stick with 3.11.
 
@@ -338,7 +346,7 @@ cd ..
 python run.py
 ```
 
-Open `http://localhost:8000`. The embedding model warms up in the background (~10s) so even the first search is fast.
+Open `http://localhost:8000`. EmbeddingGemma loads lazily only when vector work is requested.
 
 ---
 
@@ -517,7 +525,7 @@ User question
    CONTAINS filter     │         │   Re-rank files from (2)
    on name/summary     │         │   against "restaurant dining"
    Expand 1-hop from   │         │   via cosine similarity
-   matched entities    │         │   (sentence-transformer)
+   matched entities    │         │   (EmbeddingGemma)
    → 20-50 candidates  │         │   → top N
                       ↓         ↓
          Files first + 1-hop entities (cap 50)
@@ -593,6 +601,9 @@ Full interactive API documentation is available at `http://localhost:8000/docs` 
 | POST | `/api/config` | Save config (api_key, watch_dirs) |
 | GET / POST | `/api/schedule` | Read / write work-hour schedule |
 | POST | `/api/file/open-folder` | Reveal file in OS file manager (Win/macOS/Linux/WSL2) |
+| GET | `/api/semantic-folders` | Read EmbeddingGemma indexing, clustering, and snapshot status |
+| POST | `/api/semantic-folders/index` | Chunk, embed, and cluster completed files in the background |
+| POST | `/api/semantic-folders/materialize` | Create a versioned, reversible symlink-folder snapshot |
 
 v1 legacy endpoints (`/api/dashboard`, `/api/insights`, `/api/insight/{id}`, `/api/watcher/files`) are still served but marked `deprecated=True`; use the v2 endpoints going forward.
 
@@ -604,7 +615,7 @@ v1 legacy endpoints (`/api/dashboard`, `/api/insights`, `/api/insight/{id}`, `/a
 
 - **Web**: FastAPI + uvicorn
 - **Knowledge graph**: rdflib + SPARQL (`~/.gemvis/graph.ttl`)
-- **Embeddings**: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384-dim, multilingual)
+- **Embeddings**: `google/embeddinggemma-300m` via Sentence Transformers (768-dim, 100+ languages)
 - **LLM client**: `openai` SDK pointed at a local OpenAI-compatible endpoint
 - **PDF**: `pypdf` · **File watching**: `watchdog`
 
@@ -625,7 +636,8 @@ v1 legacy endpoints (`/api/dashboard`, `/api/insights`, `/api/insight/{id}`, `/a
 |------|------|
 | Knowledge graph | `~/.gemvis/graph.ttl` |
 | Embeddings | `~/.gemvis/embeddings.npz` |
-| Embedding model cache | `~/.cache/huggingface/hub/` |
+| Embedding model | `models/embeddinggemma-300m/` |
+| Hugging Face working cache | `models/.cache/huggingface/` |
 
 ---
 

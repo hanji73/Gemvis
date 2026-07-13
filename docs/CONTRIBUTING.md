@@ -98,7 +98,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-First run downloads the sentence-transformer model (~120 MB) to `~/.cache/huggingface/hub/`.
+EmbeddingGemma is downloaded explicitly to `models/embeddinggemma-300m/`; its working cache is project-local under `models/.cache/huggingface/`.
 
 #### 4. Frontend build
 
@@ -308,7 +308,7 @@ gemvis/
 ├── insight.py            # GemInsight dataclass + Gemma 4 tool calling
 ├── llm_client.py         # OpenAI-compatible LLM client wrapper
 ├── knowledge_graph.py    # rdflib-based KG + SPARQL query engine (TTL/RDF)
-├── embeddings.py         # Local sentence-transformer embeddings store
+├── embeddings.py         # Local EmbeddingGemma search-vector store
 ├── watcher.py            # Filesystem watching (watchdog) + 2-stage hydration
 └── search.py             # Hybrid search (LLM intent + KG + embedding re-rank)
 ```

@@ -4,7 +4,6 @@ import os
 import sys
 import shutil
 import subprocess
-import threading
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -28,6 +27,7 @@ def get_lang(accept_language: str | None = Header(None)) -> str:
 
 
 from gemvis.knowledge_graph import KnowledgeGraph
+from gemvis.embeddings import EmbeddingStore
 from gemvis.watcher import FileWatcher
 from gemvis.search import SearchEngine
 from gemvis.insight import GemInsight
@@ -44,7 +44,7 @@ from gemvis.scheduler import SummaryScheduler
 from gemvis.chat import ChatEngine
 from gemvis import tasks as tasks_store
 from gemvis.graph_analytics import GraphAnalytics
-from gemvis.semantic_folders import EmbeddingGemmaEncoder, SemanticFolderService
+from gemvis.semantic_folders import EmbeddingGemmaEncoder, LocalTopicNamer, SemanticFolderService
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -63,24 +63,15 @@ semantic_folder_service: SemanticFolderService | None = None
 recent_insights: list[GemInsight] = []
 
 
-def _warmup_embedding_model(graph_ref: KnowledgeGraph):
-    """Pre-load the sentence-transformer model so the first search is fast."""
-    try:
-        import time
-        t0 = time.monotonic()
-        graph_ref.embeddings._get_model()
-        # Encode a dummy string to trigger any lazy initialization deeper in the model
-        graph_ref.embeddings.encode("warmup")
-        logger.info("Embedding model warm-up complete (%.2fs)", time.monotonic() - t0)
-    except Exception as e:
-        logger.warning("Embedding model warm-up failed: %s", e)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global graph, watcher, search_engine, chat_engine, analytics, insight_service, event_log, work_schedule, scheduler, semantic_folder_service
     config.ensure_dirs()
-    graph = KnowledgeGraph()
+    embedding_encoder = EmbeddingGemmaEncoder(
+        model_name=config.EMBEDDING_MODEL,
+        local_dir=config.EMBEDDING_MODEL_PATH,
+    )
+    graph = KnowledgeGraph(embeddings=EmbeddingStore(encoder=embedding_encoder))
     # v2 crash recovery: any file nodes stuck in "processing" from a prior
     # run (e.g. Gemma 4 crashed mid-analysis) are flipped back to "pending"
     # so the watcher picks them up on next scan.
@@ -99,10 +90,8 @@ async def lifespan(app: FastAPI):
     semantic_folder_service = SemanticFolderService(
         state_dir=config.SEMANTIC_FOLDERS_STATE_DIR,
         output_root=config.SEMANTIC_FOLDERS_OUTPUT_DIR,
-        encoder=EmbeddingGemmaEncoder(
-            model_name=config.EMBEDDING_MODEL,
-            local_dir=config.EMBEDDING_MODEL_PATH,
-        ),
+        encoder=embedding_encoder,
+        topic_namer=LocalTopicNamer(),
     )
     watcher = FileWatcher(
         graph,
@@ -167,6 +156,12 @@ class PreferencesUpdate(BaseModel):
 
 class SemanticFolderIndexRequest(BaseModel):
     cluster_count: int | None = None
+    domain_count: int | None = None
+    # Deprecated compatibility options: they no longer define fixed purposes.
+    topic_count_per_purpose: dict[str, int] | None = None
+    purpose_confidence_min: float | None = None
+    purpose_margin_min: float | None = None
+    include_legacy_clusters: bool = True
 
 
 # ── Tasks (calendar to-do) ──────────────────────────────────────
@@ -1381,10 +1376,31 @@ def start_semantic_folder_index(req: SemanticFolderIndexRequest):
         raise HTTPException(status_code=503, detail="Semantic folder service not initialized")
     if req.cluster_count is not None and not 1 <= req.cluster_count <= 100:
         raise HTTPException(status_code=400, detail="cluster_count must be between 1 and 100")
+    if req.domain_count is not None and not 1 <= req.domain_count <= 20:
+        raise HTTPException(status_code=400, detail="domain_count must be between 1 and 20")
+    if req.topic_count_per_purpose and any(
+        count < 1 or count > 100 for count in req.topic_count_per_purpose.values()
+    ):
+        raise HTTPException(status_code=400, detail="topic counts must be between 1 and 100")
+    if req.purpose_confidence_min is not None and not 0 <= req.purpose_confidence_min <= 1:
+        raise HTTPException(status_code=400, detail="purpose_confidence_min must be between 0 and 1")
+    if req.purpose_margin_min is not None and not 0 <= req.purpose_margin_min <= 1:
+        raise HTTPException(status_code=400, detail="purpose_margin_min must be between 0 and 1")
     records = graph.get_file_nodes()
-    if not semantic_folder_service.start_build(records, cluster_count=req.cluster_count):
+    if not semantic_folder_service.start_build(
+        records,
+        cluster_count=req.cluster_count,
+        topic_count_per_purpose=req.topic_count_per_purpose,
+        purpose_confidence_min=req.purpose_confidence_min,
+        purpose_margin_min=req.purpose_margin_min,
+        domain_count=req.domain_count,
+        include_legacy_clusters=req.include_legacy_clusters,
+    ):
         raise HTTPException(status_code=409, detail="Semantic indexing is already running")
-    return {"status": "accepted", **semantic_folder_service.status()}
+    response = {"status": "accepted", **semantic_folder_service.status()}
+    if not req.include_legacy_clusters:
+        response.pop("clusters", None)
+    return response
 
 
 @app.post("/api/semantic-folders/materialize")

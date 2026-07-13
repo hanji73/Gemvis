@@ -92,7 +92,7 @@ gemvis/
   analyzer.py           # 파일 분석 (텍스트/이미지/PDF → JSON)
   llm_client.py         # OpenAI 호환 LLM 공용 클라이언트
   knowledge_graph.py    # rdflib 기반 지식그래프 + SPARQL 쿼리 엔진 (TTL/RDF)
-  embeddings.py         # 로컬 sentence-transformer 임베딩 저장/검색
+  embeddings.py         # 로컬 EmbeddingGemma 검색 벡터 저장소
   watcher.py            # 파일 시스템 감시 (watchdog)
   search.py             # 하이브리드 검색 (LLM 의도 파싱 + KG + 임베딩 재랭킹)
 
@@ -173,7 +173,15 @@ python3.11 -m venv venv
 pip install -r requirements.txt
 ```
 
-처음 실행 시 sentence-transformer 모델(약 120MB)이 자동 다운로드됩니다 (`~/.cache/huggingface/hub/`).
+의미 폴더와 벡터 재정렬에는 `google/embeddinggemma-300m`(약 1.3GB)을 사용합니다.
+[Gemma 라이선스](https://huggingface.co/google/embeddinggemma-300m)에 동의하고 로컬 인증 후 한 번 내려받으세요.
+
+```bash
+venv/bin/hf auth login
+venv/bin/python scripts/download_models.py embeddinggemma-300m
+```
+
+모델은 `models/embeddinggemma-300m/`, Hugging Face 작업 캐시는 `models/.cache/huggingface/`에 저장됩니다.
 
 > ⚠️ **Python 3.13/3.14는 pyparsing 호환성 문제가 있습니다.** Python 3.11 사용을 강력히 권장합니다.
 
@@ -192,7 +200,7 @@ cd ..
 python run.py
 ```
 
-`http://localhost:8000` 접속. 서버 기동 즉시 백그라운드에서 임베딩 모델이 워밍업(~10초)되어, 첫 검색도 빠릅니다.
+`http://localhost:8000`에 접속합니다. EmbeddingGemma는 벡터 작업을 요청할 때만 지연 로딩됩니다.
 
 ---
 
@@ -397,7 +405,7 @@ Gemvis는 **SPARQL + Embeddings + LLM**의 3-엔진 하이브리드로 검색합
    이름/요약/카테고리   │         │   2 단계 결과 파일들을
    CONTAINS 필터       │         │   "식당 외식 모임"과의
    매칭 엔티티의       │         │   cosine similarity 정렬
-   1-hop 확장          │         │   sentence-transformer
+   1-hop 확장          │         │   EmbeddingGemma
    → 후보 20~50개      │         │   → 상위 N개 재정렬
                       ↓         ↓
               파일 우선 + 엔티티 이웃 (최대 50개)
@@ -485,6 +493,9 @@ Gemvis는 **SPARQL + Embeddings + LLM**의 3-엔진 하이브리드로 검색합
 | Method | Endpoint                | 설명                                          |
 |--------|-------------------------|----------------------------------------------|
 | POST   | `/api/file/open-folder` | OS 탐색기에서 파일 폴더 열기 (Windows/macOS/Linux/WSL2) |
+| GET    | `/api/semantic-folders` | EmbeddingGemma 인덱싱·클러스터링·스냅샷 상태 조회 |
+| POST   | `/api/semantic-folders/index` | 완료 파일을 청킹·임베딩·클러스터링 |
+| POST   | `/api/semantic-folders/materialize` | 버전형 심볼릭 링크 폴더 스냅샷 생성 |
 
 ---
 
@@ -493,7 +504,7 @@ Gemvis는 **SPARQL + Embeddings + LLM**의 3-엔진 하이브리드로 검색합
 ### 백엔드
 - **웹**: FastAPI + uvicorn
 - **지식그래프**: rdflib + SPARQL (`~/.gemvis/graph.ttl`)
-- **임베딩**: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384차원, 다국어)
+- **임베딩**: Sentence Transformers 기반 `google/embeddinggemma-300m` (768차원, 100개 이상 언어)
 - **LLM 클라이언트**: `openai` SDK (OpenAI 호환 엔드포인트)
 - **PDF**: `pypdf` · **파일 감시**: `watchdog`
 
@@ -511,7 +522,8 @@ Gemvis는 **SPARQL + Embeddings + LLM**의 3-엔진 하이브리드로 검색합
 |-------|------|
 | 지식그래프 | `~/.gemvis/graph.ttl` |
 | 임베딩 | `~/.gemvis/embeddings.npz` |
-| 임베딩 모델 | `~/.cache/huggingface/hub/` |
+| 임베딩 모델 | `models/embeddinggemma-300m/` |
+| Hugging Face 작업 캐시 | `models/.cache/huggingface/` |
 
 ---
 

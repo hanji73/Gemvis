@@ -1074,7 +1074,88 @@
       "en": "Added",
       "ja": "追加日",
       "zh": "添加日期"
-    }
+    },
+    "semanticTitle": {
+      "ko": "의미 폴더 오거나이저",
+      "en": "Semantic Folder Organizer",
+      "ja": "セマンティックフォルダ整理",
+      "zh": "语义文件夹整理器"
+    },
+    "semanticSubtitle": {
+      "ko": "문서 전체를 청크 임베딩하고 의미가 가까운 파일을 가상 폴더로 묶습니다.",
+      "en": "Embed full documents in chunks and group semantically related files into virtual folders.",
+      "ja": "文書全体をチャンク埋め込みし、意味の近いファイルを仮想フォルダにまとめます。",
+      "zh": "对完整文档分块嵌入，并将语义相近的文件归入虚拟文件夹。"
+    },
+    "semanticStateModelMissing": { "ko": "모델 필요", "en": "Model required", "ja": "モデルが必要", "zh": "需要模型" },
+    "semanticStateIdle": { "ko": "준비", "en": "Ready to index", "ja": "準備完了", "zh": "准备就绪" },
+    "semanticStateIndexing": { "ko": "임베딩 중", "en": "Embedding", "ja": "埋め込み中", "zh": "嵌入中" },
+    "semanticStateClustering": { "ko": "클러스터링 중", "en": "Clustering", "ja": "クラスタリング中", "zh": "聚类中" },
+    "semanticStateMaterializing": { "ko": "링크 생성 중", "en": "Creating links", "ja": "リンク作成中", "zh": "正在创建链接" },
+    "semanticStateReady": { "ko": "미리보기 준비", "en": "Preview ready", "ja": "プレビュー準備完了", "zh": "预览已就绪" },
+    "semanticStateError": { "ko": "오류", "en": "Error", "ja": "エラー", "zh": "错误" },
+    "semanticStarting": { "ko": "시작 중…", "en": "Starting…", "ja": "開始中…", "zh": "正在开始…" },
+    "semanticStart": { "ko": "임베딩 시작", "en": "Start embedding", "ja": "埋め込み開始", "zh": "开始嵌入" },
+    "semanticReindex": { "ko": "변경분 다시 계산", "en": "Refresh index", "ja": "変更分を再計算", "zh": "刷新索引" },
+    "semanticCreateLinks": { "ko": "링크 폴더 생성", "en": "Create link folders", "ja": "リンクフォルダを作成", "zh": "创建链接文件夹" },
+    "semanticProgress": { "ko": "의미 인덱스 생성", "en": "Building semantic index", "ja": "意味インデックスを作成", "zh": "正在构建语义索引" },
+    "semanticIndexed": { "ko": "인덱싱 완료", "en": "Indexed", "ja": "インデックス完了", "zh": "索引完成" },
+    "semanticCached": { "ko": "캐시 재사용 {{count}}개", "en": "{{count}} cached", "ja": "キャッシュ再利用 {{count}} 件", "zh": "复用缓存 {{count}} 个" },
+    "semanticModelMissing": {
+      "ko": "EmbeddingGemma 로컬 모델이 필요합니다.",
+      "en": "The local EmbeddingGemma model is required.",
+      "ja": "ローカルの EmbeddingGemma モデルが必要です。",
+      "zh": "需要本地 EmbeddingGemma 模型。"
+    },
+    "semanticModelHint": {
+      "ko": "Hugging Face에서 Google 사용 라이선스에 동의하고 토큰을 설정한 뒤 아래 명령을 실행하세요.",
+      "en": "Accept Google's usage license on Hugging Face, configure a token, then run the command below.",
+      "ja": "Hugging Face で Google の利用ライセンスに同意し、トークンを設定してから以下を実行してください。",
+      "zh": "在 Hugging Face 接受 Google 使用许可并配置令牌，然后运行以下命令。"
+    },
+    "semanticClusters": { "ko": "의미 클러스터", "en": "Semantic clusters", "ja": "意味クラスタ", "zh": "语义聚类" },
+    "semanticNoTags": { "ko": "대표 태그 없음", "en": "No representative tags", "ja": "代表タグなし", "zh": "无代表标签" },
+    "semanticPlanMetrics": { "ko": "의미 폴더 계획 지표", "en": "Semantic folder plan metrics", "ja": "セマンティックフォルダ計画指標", "zh": "语义文件夹计划指标" },
+    "semanticDomains": { "ko": "상위 영역", "en": "Domains", "ja": "上位領域", "zh": "上层领域" },
+    "semanticTopics": { "ko": "주제", "en": "Topics", "ja": "トピック", "zh": "主题" },
+    "semanticFiles": { "ko": "파일", "en": "Files", "ja": "ファイル", "zh": "文件" },
+    "semanticReviewNeeded": { "ko": "검토 필요", "en": "Review needed", "ja": "要確認", "zh": "需要审核" },
+    "semanticConfidence": { "ko": "신뢰도", "en": "Confidence", "ja": "信頼度", "zh": "置信度" },
+    "semanticLegacyFallback": {
+      "ko": "마이그레이션 중인 기존 평면 클러스터 미리보기입니다. hierarchy 또는 folder_plan이 오면 목적/주제 구조로 전환됩니다.",
+      "en": "Showing the legacy flat-cluster preview during migration. When hierarchy or folder_plan is present, this switches to the purpose/topic view.",
+      "ja": "移行中の既存フラットクラスタープレビューを表示しています。hierarchy または folder_plan が届くと目的/トピック表示に切り替わります。",
+      "zh": "迁移期间显示旧版平面聚类预览。收到 hierarchy 或 folder_plan 后会切换到用途/主题视图。"
+    },
+    "semanticPreview": { "ko": "폴더 미리보기", "en": "Folder preview", "ja": "フォルダプレビュー", "zh": "文件夹预览" },
+    "semanticCohesion": { "ko": "응집도", "en": "Cohesion", "ja": "凝集度", "zh": "凝聚度" },
+    "semanticMoreFiles": { "ko": "외 {{count}}개 파일", "en": "{{count}} more files", "ja": "ほか {{count}} 件", "zh": "另有 {{count}} 个文件" },
+    "semanticExactPathNote": {
+      "ko": "표시된 relative_link 경로가 미리보기, manifest, 실제 심볼릭 링크에 그대로 사용됩니다.",
+      "en": "The visible relative_link path is used exactly for preview, manifest, and symlink creation.",
+      "ja": "表示された relative_link パスがプレビュー、manifest、実際のシンボリックリンク作成にそのまま使われます。",
+      "zh": "显示的 relative_link 路径会原样用于预览、manifest 和符号链接创建。"
+    },
+    "semanticEmptyTitle": { "ko": "아직 의미 인덱스가 없습니다.", "en": "No semantic index yet.", "ja": "意味インデックスはまだありません。", "zh": "尚无语义索引。" },
+    "semanticEmptyBody": { "ko": "완료된 LLM 분석 결과와 원문을 이용해 첫 클러스터를 생성하세요.", "en": "Build the first clusters from completed LLM insights and source documents.", "ja": "完了した LLM 分析と原文から最初のクラスタを作成します。", "zh": "使用已完成的 LLM 分析和源文档创建首批聚类。" },
+    "semanticCreated": { "ko": "심볼릭 링크 폴더가 생성되었습니다.", "en": "Symlink folders created.", "ja": "シンボリックリンクフォルダを作成しました。", "zh": "符号链接文件夹已创建。" },
+    "semanticOpenFolder": { "ko": "폴더 열기", "en": "Open folder", "ja": "フォルダを開く", "zh": "打开文件夹" },
+    "semanticConfirmTitle": { "ko": "링크 폴더를 생성할까요?", "en": "Create link folders?", "ja": "リンクフォルダを作成しますか？", "zh": "要创建链接文件夹吗？" },
+    "semanticConfirmCount": { "ko": "{{clusters}}개 폴더에 {{files}}개 링크를 생성합니다.", "en": "Create {{files}} links across {{clusters}} folders.", "ja": "{{clusters}} 個のフォルダに {{files}} 個のリンクを作成します。", "zh": "将在 {{clusters}} 个文件夹中创建 {{files}} 个链接。" },
+    "semanticConfirmHierarchyCount": {
+      "ko": "{{domains}}개 목적, {{topics}}개 주제에 {{files}}개 링크를 생성합니다.",
+      "en": "Create {{files}} links across {{domains}} domains and {{topics}} topics.",
+      "ja": "{{domains}} 個の目的、{{topics}} 個のトピックに {{files}} 個のリンクを作成します。",
+      "zh": "将在 {{domains}} 个用途域和 {{topics}} 个主题中创建 {{files}} 个链接。"
+    },
+    "semanticConfirmExactPaths": {
+      "ko": "생성 단계는 미리보기의 relative_link를 재계산하지 않고 그대로 사용합니다.",
+      "en": "Creation uses the preview relative_link paths as-is without recalculating them.",
+      "ja": "作成処理はプレビューの relative_link を再計算せず、そのまま使用します。",
+      "zh": "创建阶段会直接使用预览中的 relative_link，不会重新计算。"
+    },
+    "semanticConfirmSafety": { "ko": "원본 파일은 이동·수정·삭제하지 않습니다. 버전별 스냅샷과 current 링크만 생성됩니다.", "en": "Source files are never moved, modified, or deleted. Only a versioned snapshot and current link are created.", "ja": "元ファイルの移動・変更・削除は行いません。バージョン別スナップショットと current リンクのみ作成します。", "zh": "不会移动、修改或删除源文件，只会创建版本化快照和 current 链接。" },
+    "semanticConfirmCreate": { "ko": "안전하게 생성", "en": "Create safely", "ja": "安全に作成", "zh": "安全创建" }
   },
   "chat": {
     "title": {

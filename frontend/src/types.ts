@@ -236,6 +236,141 @@ export interface FileListResponse {
   status_counts: Record<AnalysisStatus, number>;
 }
 
+// ── Embedding-first semantic folders ───────────────────────────
+
+export type SemanticFolderState =
+  | 'model_missing'
+  | 'idle'
+  | 'indexing'
+  | 'clustering'
+  | 'materializing'
+  | 'ready'
+  | 'error';
+
+export interface SemanticFolderProgress {
+  total_files: number;
+  processed_files: number;
+  cached_files: number;
+  total_chunks: number;
+  encoded_chunks: number;
+  routing_text_count?: number;
+  routing_anchor_count?: number;
+  current_file: string | null;
+}
+
+export interface SemanticFolderFile {
+  file_path: string;
+  file_name: string;
+  summary: string | null;
+  similarity: number;
+}
+
+export interface SemanticFolderCluster {
+  id: string;
+  label: string;
+  file_count: number;
+  cohesion: number;
+  tags: string[];
+  files: SemanticFolderFile[];
+}
+
+export interface SemanticFolderPlanFile {
+  source: string;
+  file_name: string;
+  link_name: string;
+  relative_link: string;
+  duplicate_key?: string | null;
+  similarity?: number | null;
+  confidence?: number | null;
+  margin?: number | null;
+  reasons: string[];
+  warnings: string[];
+}
+
+export interface SemanticFolderTopic {
+  id: string;
+  label: string;
+  folder_name: string;
+  ordinal: number;
+  file_count: number;
+  cohesion?: number | null;
+  confidence?: number | null;
+  files: SemanticFolderPlanFile[];
+}
+
+export interface SemanticFolderDomain {
+  id: string;
+  label: string;
+  folder_name: string;
+  ordinal: number;
+  file_count: number;
+  confidence?: number | null;
+  topics: SemanticFolderTopic[];
+}
+
+export interface SemanticFolderPreviewLink {
+  source: string;
+  relative_link: string;
+  domain_id: string;
+  topic_id: string;
+}
+
+export interface SemanticFolderPlan {
+  plan_id: string;
+  hierarchy_version: number;
+  representation_version: number;
+  routing_version?: string | number;
+  naming_schema_version?: string | number;
+  created_at?: string;
+  domains: SemanticFolderDomain[];
+  preview_links: SemanticFolderPreviewLink[];
+  corpus_metrics?: Record<string, unknown>;
+  legacy_clusters?: SemanticFolderCluster[];
+}
+
+export interface SemanticFolderIndexOptions {
+  cluster_count?: number | null;
+  domain_count?: number | null;
+  /** @deprecated Compatibility only; domains are now inferred from the corpus. */
+  topic_count_per_purpose?: Record<string, number>;
+  purpose_confidence_min?: number | null;
+  purpose_margin_min?: number | null;
+  include_legacy_clusters?: boolean;
+}
+
+export interface SemanticFolderStatus {
+  state: SemanticFolderState;
+  model_name: string;
+  model_available: boolean;
+  progress: SemanticFolderProgress;
+  hierarchy_version?: number;
+  representation_version?: number;
+  folder_plan?: SemanticFolderPlan | null;
+  hierarchy?: SemanticFolderDomain[];
+  preview_links?: SemanticFolderPreviewLink[];
+  unclassified_count?: number;
+  low_confidence_count?: number;
+  corpus_metrics?: Record<string, unknown>;
+  clusters?: SemanticFolderCluster[];
+  error: string | null;
+  output_root: string;
+  snapshot_path: string | null;
+  plan_id?: string;
+  generated_at?: string;
+}
+
+export interface SemanticMaterializeResult {
+  status: 'created';
+  plan_id?: string;
+  snapshot_path: string;
+  current_path: string;
+  manifest_path?: string;
+  file_count: number;
+  domain_count?: number;
+  topic_count?: number;
+  cluster_count?: number;
+}
+
 // ── Tasks (calendar to-do) ───────────────────────────────────────
 //
 // Mirror of gemvis/api.py::TaskOut. User-defined to-do items pinned to a
