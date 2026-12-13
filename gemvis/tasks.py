@@ -21,7 +21,7 @@ import logging
 import re
 import uuid
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
 
@@ -174,6 +174,15 @@ def delete_task(task_id: str) -> bool:
 def list_for_date(target_date: str) -> list[Task]:
     _validate_date(target_date)
     return [t for t in _load_all() if t.date == target_date]
+
+
+def list_open_through(target_date: date) -> list[Task]:
+    """Read-only agenda snapshot, including earlier unfinished tasks."""
+    limit = target_date.isoformat()
+    return sorted(
+        (t for t in _load_all() if not t.completed and t.date <= limit),
+        key=lambda t: t.date,
+    )
 
 
 def progress_in_range(

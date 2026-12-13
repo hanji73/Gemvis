@@ -43,6 +43,7 @@ from gemvis.summary import (
 from gemvis.scheduler import SummaryScheduler
 from gemvis.chat import ChatEngine
 from gemvis import tasks as tasks_store
+from gemvis.agenda import router as agenda_router
 from gemvis.graph_analytics import GraphAnalytics
 from gemvis.semantic_folders import EmbeddingGemmaEncoder, LocalTopicNamer, SemanticFolderService
 
@@ -117,6 +118,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Gemvis", lifespan=lifespan)
+app.include_router(agenda_router)
 
 
 # ── Pydantic Models ──────────────────────────────────────────────

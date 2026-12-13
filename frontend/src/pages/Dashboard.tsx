@@ -1,3 +1,4 @@
+import AgendaPanel from '../AgendaPanel';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api';
@@ -60,7 +61,7 @@ export default function Dashboard() {
 
   useEffect(load, [page, sortBy, order, statusFilter]);
 
-  if (!data && !loading) return <p className="empty-state">{t('dashboard.loadError')}</p>;
+  if (!data && !loading) return <div className="page dashboard-page"><AgendaPanel /><p className="empty-state">{t('dashboard.loadError')}</p></div>;
 
   const { files = [], pagination = { total: 0, page: 1, total_pages: 1 }, stats, status_counts } = data ?? {};
   const maxTypeCount = stats ? Math.max(...Object.values(stats.node_types), 1) : 1;
@@ -106,6 +107,7 @@ export default function Dashboard() {
 
   return (
     <div className="page dashboard-page">
+      <AgendaPanel />
       {/* KPI strip — primary stats at a glance */}
       <div className="kpi-strip">
         <div className="kpi kpi-hero">

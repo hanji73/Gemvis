@@ -6,7 +6,7 @@ import type {
   ScanProgress,
   FileListResponse, FileRecord, AnalysisStatus,
   ChatResponse, SSEEvent, SearchFileContext,
-  Task, TaskListResponse, TaskEvaluateResponse, TaskProgressResponse,
+  Agenda, Task, TaskListResponse, TaskEvaluateResponse, TaskProgressResponse,
   NodeInsights, BrowseDirsResponse,
   SemanticFolderStatus, SemanticMaterializeResult,
   SemanticFolderIndexOptions,
@@ -29,6 +29,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  agenda: (signal?: AbortSignal) => request<Agenda>('/agenda', { signal }),
   graphData: () => request<GraphData>('/graph/data'),
   nodeInsights: (nodeId: string) =>
     request<NodeInsights>(`/graph/insights/${encodeURIComponent(nodeId)}`),

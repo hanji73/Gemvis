@@ -36,8 +36,12 @@ New-Item -ItemType Directory -Force -Path .gemvis | Out-Null
 # ---- Child process tracking + cleanup ----
 $script:LlamaProc   = $null
 $script:BackendProc = $null
+$script:AgendaProc = $null
 
 function Cleanup {
+    if ($script:AgendaProc -and -not $script:AgendaProc.HasExited) {
+        Stop-Process -Id $script:AgendaProc.Id -ErrorAction SilentlyContinue
+    }
     Write-Host "`n[shutdown] cleaning up child processes"
     if ($script:BackendProc -and -not $script:BackendProc.HasExited) {
         Stop-Process -Id $script:BackendProc.Id -Force -ErrorAction SilentlyContinue
@@ -143,6 +147,17 @@ for ($i = 1; $i -le 30; $i++) {
 $url = "http://localhost:$BackendPort"
 Write-Host "[3/3] opening browser: $url"
 Start-Process $url
+if ($env:GEMVIS_AGENDA_WIDGET -eq "1") {
+    $pythonw = ".\venv\Scripts\pythonw.exe"
+    if (Test-Path $pythonw) {
+        try {
+            $script:AgendaProc = Start-Process -FilePath $pythonw `
+                -ArgumentList "scripts/agenda_widget.py", "--port", $BackendPort -PassThru
+        } catch {
+            Write-Warning "Could not open the agenda widget. Gemvis is still running."
+        }
+    }
+}
 
 Write-Host ""
 Write-Host "=================================================" -ForegroundColor Green

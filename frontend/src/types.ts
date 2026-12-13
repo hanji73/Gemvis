@@ -420,3 +420,11 @@ export interface BrowseDirsResponse {
   dirs: string[];
   error: string | null;
 }
+
+export type AgendaSource<T> = { status: 'ready' | 'unconfigured' | 'error'; items: T[] };
+export type Agenda = {
+  today: string;
+  tasks: { id: string; text: string; date: string }[];
+  github: AgendaSource<{ kind: 'issue' | 'pr'; repo: string; number: number; title: string; url: string; state: string }>;
+  calendar: AgendaSource<{ title: string; start: string; url?: string }>;
+};

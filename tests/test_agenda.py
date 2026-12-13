@@ -1,0 +1,91 @@
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import httpx
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from gemvis import agenda, tasks
+
+
+class AgendaTest(unittest.TestCase):
+    def setUp(self):
+        app = FastAPI()
+        app.include_router(agenda.router)
+        self.local = TestClient(app, client=("127.0.0.1", 55000), base_url="http://localhost")
+
+    def test_unconfigured_sources_and_read_only_tasks(self):
+        today = date.today().isoformat()
+        fixture = [SimpleNamespace(id="1", text="채운당 회의 준비", date=today, completed=False),
+                   SimpleNamespace(id="2", text="Done", date=today, completed=True),
+                   SimpleNamespace(id="3", text="Beyond date", date=(date.today()+timedelta(days=7)).isoformat(), completed=False)]
+        with patch.dict("os.environ", {}, clear=True), patch.object(agenda, "GOOGLE_CREDENTIALS", Path("/nonexistent-test-data")), patch.object(tasks, "_load_all", return_value=fixture), patch.object(tasks, "_save_all") as save:
+            response = self.local.get("/api/agenda")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertEqual(response.json()["tasks"], [{"id": "1", "text": "채운당 회의 준비", "date": today}])
+        self.assertEqual(response.json()["github"]["status"], "unconfigured")
+        self.assertEqual(response.json()["calendar"]["status"], "unconfigured")
+        save.assert_not_called()
+
+    def test_non_local_client_and_host_are_denied(self):
+        self.assertEqual(self.local.get("/api/agenda", headers={"Host": "example.com"}).status_code, 403)
+        self.assertEqual(self.local.get("/api/agenda", headers={"Sec-Fetch-Site": "cross-site"}).status_code, 403)
+        self.assertEqual(TestClient(self.local.app, client=("192.0.2.10", 55000),
+            base_url="http://localhost").get("/api/agenda").status_code, 403)
+
+    def test_calendar_uses_scoped_read_and_github_error_is_independent(self):
+        def handle(request):
+            if request.url.host == "api.github.com":
+                return httpx.Response(401, text="PRIVATE UPSTREAM ERROR")
+            if request.url.host == "oauth2.googleapis.com":
+                self.assertEqual(request.method, "POST")
+                self.assertIn(b"grant_type=refresh_token", request.content)
+                return httpx.Response(200, json={"access_token": "sample-access"})
+            self.assertEqual(request.url.host, "www.googleapis.com")
+            self.assertEqual(request.method, "GET")
+            self.assertEqual(request.headers["Authorization"], "Bearer sample-access")
+            self.assertEqual(request.url.params["singleEvents"], "true")
+            sample = request.url.params["timeMin"][:10]
+            return httpx.Response(200, json={"items": [
+                {"summary": "종일 일정", "start": {"date": sample}},
+                {"status": "cancelled", "summary": "Cancelled", "start": {"date": sample}},
+            ]})
+
+        client_type = httpx.Client
+        config = {"GEMVIS_GOOGLE_CLIENT_ID": "id", "GEMVIS_GOOGLE_CLIENT_SECRET": "secret",
+                  "GEMVIS_GOOGLE_REFRESH_TOKEN": "refresh", "GEMVIS_GITHUB_TOKEN": "token",
+                  "GEMVIS_GITHUB_REPOS": "sample/repo"}
+        with patch.dict("os.environ", config, clear=True), patch.object(tasks, "_load_all", return_value=[]), patch.object(agenda.httpx, "Client", side_effect=lambda **kw: client_type(transport=httpx.MockTransport(handle), **kw)):
+            response = self.local.get("/api/agenda")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["github"], {"status": "error", "items": []})
+        self.assertEqual([item["title"] for item in response.json()["calendar"]["items"]], ["종일 일정"])
+        self.assertNotIn("PRIVATE UPSTREAM ERROR", response.text)
+        self.assertNotIn("sample-access", response.text)
+
+    def test_github_queries_use_repository_allowlist_and_signed_in_identity(self):
+        def handle(request):
+            self.assertEqual(request.method, "GET")
+            self.assertEqual(request.headers["Authorization"], "Bearer sample")
+            if request.url.path == "/user":
+                return httpx.Response(200, json={"login": "sample-user"})
+            query = request.url.params["q"]
+            self.assertIn("repo:owner/kiring repo:owner/myunghwa", query)
+            kind = "issue" if "assignee:sample-user" in query else "pr"
+            self.assertIn(f"is:open is:{kind}", query)
+            if kind == "pr":
+                self.assertIn("author:sample-user", query)
+            return httpx.Response(200, json={"items": [{
+                "number": 8, "title": "Sample", "repository_url": "https://api.github.com/repos/owner/kiring",
+                "html_url": "https://github.com/owner/kiring/issues/8", "draft": kind == "pr",
+            }]})
+        with patch.dict("os.environ", {"GEMVIS_GITHUB_REPOS": "owner/kiring owner/myunghwa", "GEMVIS_GITHUB_TOKEN": "sample"}, clear=True), httpx.Client(transport=httpx.MockTransport(handle)) as client:
+            self.assertEqual([row["state"] for row in agenda.github(client)], ["open", "draft"])
+
+
+if __name__ == "__main__":
+    unittest.main()

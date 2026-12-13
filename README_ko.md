@@ -48,6 +48,7 @@ PowerShell에서 직접 실행도 가능: `.\scripts\setup_windows.ps1`, `.\scri
 - ⭐ [docs/ARCHITECTURE_V2.md](docs/ARCHITECTURE_V2.md) — GemInsight SSoT 아키텍처 + 4-state 머신
 - ⭐ [docs/FEATURES_SIDEBAR.md](docs/FEATURES_SIDEBAR.md) — 사이드바 메뉴별 기능 + GemInsight 필드 매핑
 - ⭐ [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — 개발 환경 설정 가이드
+- [일정 화면·Windows 고정 창 설정](docs/AGENDA_ko.md)
 - API 문서 — 서버 실행 후 `http://localhost:8000/docs` (Swagger UI)에서 확인
 
 ---
