@@ -4,6 +4,7 @@
 import os
 
 import uvicorn
+from scripts.server_port import server_port
 
 
 def _env_flag(name: str, default: bool = False) -> bool:
@@ -21,7 +22,7 @@ if __name__ == "__main__":
     reload_enabled = _env_flag("GEMVIS_DEV_RELOAD")
     options = {
         "host": "0.0.0.0",
-        "port": int(os.environ.get("BACKEND_PORT", "8000")),
+        "port": server_port(),
         "reload": reload_enabled,
     }
     if reload_enabled:

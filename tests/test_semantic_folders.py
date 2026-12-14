@@ -768,6 +768,17 @@ class SemanticFolderServiceTests(unittest.TestCase):
             reader.join(timeout=2)
             self.assertTrue(service.wait(timeout=2))
 
+    def test_install_during_server_lifetime(self):
+        encoder = KeywordEncoder()
+        encoder.is_available = lambda: False
+        service = SemanticFolderService(
+            state_dir=self.state_dir, output_root=self.output_root, encoder=encoder
+        )
+        self.assertEqual(service.status()["state"], "model_missing")
+        encoder.is_available = lambda: True
+        self.assertEqual(service.status()["state"], "idle")
+        self.assertTrue(service.status()["model_available"])
+
     def test_model_availability_is_refreshed_after_local_install(self):
         self.state_dir.mkdir(parents=True)
         (self.state_dir / "semantic_folders.json").write_text(

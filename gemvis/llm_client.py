@@ -5,18 +5,22 @@ Works with llama-server, vLLM, and any other OpenAI-compatible endpoint.
 
 import base64
 import logging
+import os
 from pathlib import Path
 
 from openai import OpenAI
 
 from gemvis.config import LLM_BASE_URL, LLM_API_KEY, LLM_MODEL
 from gemvis.preferences import prefs
+from gemvis.local_llama import model_ready
 
 logger = logging.getLogger(__name__)
 
 
 def _client() -> OpenAI:
     """Build an OpenAI client pointed at the configured endpoint."""
+    if os.getenv("GEMVIS_MANAGE_LLAMA") == "1" and not model_ready():
+        raise RuntimeError("Configured local model is unavailable")
     return OpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY)
 
 

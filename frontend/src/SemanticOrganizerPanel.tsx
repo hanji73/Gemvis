@@ -99,8 +99,8 @@ export default function SemanticOrganizerPanel() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   useEffect(() => {
-    if (!status || !ACTIVE_STATES.has(status.state)) return;
-    const timer = window.setInterval(() => { void refresh(true); }, 1000);
+    if (!status || (!ACTIVE_STATES.has(status.state) && status.state !== 'model_missing')) return;
+    const timer = window.setInterval(() => { void refresh(true); }, status.state === 'model_missing' ? 5000 : 1000);
     return () => window.clearInterval(timer);
   }, [refresh, status]);
 
@@ -282,7 +282,7 @@ export default function SemanticOrganizerPanel() {
             <strong>{t('dashboard.semanticModelMissing')}</strong>
             <p>{t('dashboard.semanticModelHint')}</p>
           </div>
-          <code>venv/bin/python scripts/download_models.py embeddinggemma-300m</code>
+          <code>.venv/bin/python scripts/download_models.py embeddinggemma-300m</code>
         </div>
       )}
 

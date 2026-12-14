@@ -1,3 +1,4 @@
+import { ServerOptions, WidgetControl } from '../LocalTools';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
@@ -545,6 +546,8 @@ export default function Settings() {
 
       </div>
 
+      {isActive && <WidgetControl />}
+      <ServerOptions />
       {/* Priority 3 — Collapsible detail sections */}
       <div className="settings-accordions">
         <Section

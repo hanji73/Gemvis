@@ -44,6 +44,9 @@ from gemvis.scheduler import SummaryScheduler
 from gemvis.chat import ChatEngine
 from gemvis import tasks as tasks_store
 from gemvis.agenda import router as agenda_router
+from gemvis.local_tools import router as local_router
+from gemvis.desktop_widget import widget
+from gemvis.local_llama import local_llama
 from gemvis.graph_analytics import GraphAnalytics
 from gemvis.semantic_folders import EmbeddingGemmaEncoder, LocalTopicNamer, SemanticFolderService
 
@@ -66,6 +69,13 @@ recent_insights: list[GemInsight] = []
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    with local_llama():
+        async with _services(app):
+            yield
+
+
+@asynccontextmanager
+async def _services(app: FastAPI):
     global graph, watcher, search_engine, chat_engine, analytics, insight_service, event_log, work_schedule, scheduler, semantic_folder_service
     config.ensure_dirs()
     embedding_encoder = EmbeddingGemmaEncoder(
@@ -108,8 +118,15 @@ async def lifespan(app: FastAPI):
         logger.warning("Failed to auto-start watcher: %s", e)
     scheduler = SummaryScheduler(graph, event_log, work_schedule)
     scheduler.start()
+    try:
+        widget.restore()
+    except OSError:
+        logger.exception("Desktop widget unavailable")
     logger.info("Gemvis initialized")
-    yield
+    try:
+        yield
+    finally:
+        widget.shutdown()
     if scheduler:
         scheduler.stop()
     if watcher and watcher.is_running():
@@ -119,6 +136,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Gemvis", lifespan=lifespan)
 app.include_router(agenda_router)
+app.include_router(local_router)
 
 
 # ── Pydantic Models ──────────────────────────────────────────────

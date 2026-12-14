@@ -1,5 +1,6 @@
+import { ServerOptions, type ServerForm } from './LocalTools';
 import Icon from './Icon';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from './api';
 import { SUPPORTED_LANGS, LANG_NATIVE_NAMES, setLanguage, type Lang } from './i18n';
@@ -13,6 +14,7 @@ interface DirItem {
 export default function Onboarding({ onComplete }: { onComplete: () => void }) {
   const { t, i18n } = useTranslation();
   const currentLang = (i18n.resolvedLanguage || i18n.language || 'ko') as Lang;
+  const serverForm = useRef<ServerForm>(null);
   const [step, setStep] = useState(1);
   const [dirs, setDirs] = useState<DirItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -36,6 +38,7 @@ export default function Onboarding({ onComplete }: { onComplete: () => void }) {
     setBusy(true);
     setError('');
     try {
+      if (serverForm.current && !await serverForm.current.save()) return;
       const enabledDirs = dirs.filter((d) => d.enabled).map((d) => d.path);
       await api.updatePreferences({
         analyze_images: analyzeImages,
@@ -260,6 +263,7 @@ export default function Onboarding({ onComplete }: { onComplete: () => void }) {
             + {t('settings.dirAdd')}
           </button>
         </div>
+        <ServerOptions formRef={serverForm} />
         {error && <div className="onboarding-error">{error}</div>}
         <div className="onboarding-actions">
           <button className="btn btn-primary" disabled={busy} onClick={handleBegin}>

@@ -17,7 +17,7 @@
 .agenda-grid {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
-  grid-template-areas: "tasks github" "calendar github";
+  grid-template-areas: "tasks github" "memo github" "calendar github";
   gap: 16px 24px;
 }
 .agenda-tasks { grid-area: tasks; }
@@ -72,5 +72,5 @@
 .agenda-panel .agenda-task-status.error { color: var(--danger); }
 
 @media (max-width: 800px) {
-  .agenda-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tasks" "github" "calendar"; }
+  .agenda-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tasks" "memo" "github" "calendar"; }
 }

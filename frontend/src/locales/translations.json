@@ -1,4 +1,26 @@
 {
+  "local": {
+    "widget": {"ko":"데스크톱 위젯","en":"Desktop widget","ja":"デスクトップウィジェット","zh":"桌面小组件"},
+    "widgetOff": {"ko":"켜면 할 일 창이 바로 열리고 다음 서버 시작 때도 함께 열려요.","en":"Open the agenda now and whenever the server starts.","ja":"予定を今すぐ開き、次回からもサーバー起動時に表示します。","zh":"开启后立即显示待办窗口，并随服务器启动。"},
+    "widgetOn": {"ko":"위젯이 열려 있어요. 서버를 시작할 때마다 함께 열려요.","en":"Open now and on every server start.","ja":"表示中です。サーバー起動時にも開きます。","zh":"已打开，将随服务器启动。"},
+    "widgetClosed": {"ko":"창을 닫았어요. 다음 서버 시작 때 다시 열려요.","en":"Closed until the next server start.","ja":"閉じています。次回のサーバー起動時に開きます。","zh":"窗口已关闭，下次启动服务器时将再次打开。"},
+    "reopen": {"ko":"다시 열기","en":"Reopen","ja":"再表示","zh":"重新打开"},
+    "widgetFailed": {"ko":"위젯 설정을 적용하지 못했어요. 화면 연결과 Python Tk 설치를 확인해 주세요.","en":"Could not update the widget. Check the display and Python Tk installation.","ja":"画面接続と Python Tk のインストールを確認してください。","zh":"无法更新小组件。请检查显示连接和 Python Tk 安装。"},
+    "startup": {"ko": "Windows 로그인 시 Gemvis 서버 자동 시작", "en": "Start the Gemvis server at Windows sign-in", "ja": "Windows ログイン時に Gemvis サーバーを起動", "zh": "登录 Windows 时自动启动 Gemvis 服务器"},
+    "port": {"ko": "서버 포트", "en": "Server port", "ja": "サーバーポート", "zh": "服务器端口"},
+    "apply": {"ko": "적용", "en": "Apply", "ja": "適用", "zh": "应用"},
+    "next": {"ko": "다음 서버 시작 시 localhost:{{port}}로 접속하세요.", "en": "On next launch, open localhost:{{port}}.", "ja": "次回起動時は localhost:{{port}} を開いてください。", "zh": "下次启动时访问 localhost:{{port}}。"},
+    "saved": {"ko": "저장했어요.", "en": "Saved.", "ja": "保存しました。", "zh": "已保存。"},
+    "unsaved": {"ko": "저장되지 않은 변경 사항이 있어요.", "en": "Unsaved changes", "ja": "未保存の変更があります。", "zh": "有未保存的更改。"},
+    "loadError": {"ko": "설정을 불러오지 못했어요. localhost로 접속해 주세요.", "en": "Could not load. Open via localhost.", "ja": "読み込めません。localhost から開いてください。", "zh": "加载失败。请通过 localhost 打开。"},
+    "failed": {"ko": "저장하지 못했어요. 다시 시도해 주세요.", "en": "Could not save. Try again.", "ja": "保存できません。もう一度お試しください。", "zh": "保存失败，请重试。"},
+    "inUse": {"ko": "이미 사용 중인 포트예요.", "en": "Port already in use.", "ja": "ポートは使用中です。", "zh": "端口已被占用。"},
+    "memo": {"ko": "빠른 메모", "en": "Quick note", "ja": "メモ", "zh": "随手记"},
+    "placeholder": {"ko": "기억해 둘 내용을 적어두세요.", "en": "Write something to remember.", "ja": "覚えておきたいことを入力", "zh": "记下要记住的内容"},
+    "warning": {"ko": "이 PC에 암호화 없이 저장돼요. API 키와 비밀번호는 적지 마세요.", "en": "Stored unencrypted on this PC. Keep API keys and passwords out.", "ja": "この PC に暗号化せず保存します。API キーやパスワードは入力しないでください。", "zh": "在此电脑上以明文保存。请勿输入 API 密钥或密码。"},
+    "save": {"ko": "저장", "en": "Save", "ja": "保存", "zh": "保存"},
+    "invalid": {"ko": "1024~65535 사이의 정수를 입력하세요.", "en": "Enter an integer from 1024 to 65535.", "ja": "1024〜65535 の整数を入力してください。", "zh": "请输入 1024 至 65535 的整数。"}
+  },
   "githubSettings": {
     "title": {"ko": "GitHub 연결", "en": "GitHub connections", "ja": "GitHub 連携", "zh": "GitHub 连接"},
     "description": {"ko": "저장소마다 GitHub 토큰을 입력하면 내 이슈와 PR을 홈에서 볼 수 있어요.", "en": "Enter a GitHub token for each repository to see your issues and PRs on the dashboard.", "ja": "リポジトリごとにトークンを入力すると、ホームに自分の Issue と PR が表示されます。", "zh": "为每个仓库输入 GitHub 令牌，即可在首页查看自己的议题和 PR。"},

@@ -32,7 +32,23 @@ function githubRepositoryPath(repository: string): string {
   return '/agenda/github/' + repository.split('/').map(encodeURIComponent).join('/');
 }
 
+export type WidgetStatus = { enabled: boolean; running: boolean };
+type ServerOptions = { supported: boolean; enabled: boolean; port: number };
+const localHeaders = { 'X-Gemvis-Local': '1' };
+
 export const api = {
+  widgetStatus: (signal: AbortSignal) => request<WidgetStatus>('/local/widget', { headers: localHeaders, signal }),
+  setWidget: (enabled: boolean) => request<WidgetStatus>('/local/widget', {
+    headers: localHeaders, method: 'PUT', body: JSON.stringify({ enabled }),
+  }),
+  serverOptions: (signal: AbortSignal) => request<ServerOptions>('/local/startup', { headers: localHeaders, signal }),
+  saveServerOptions: (enabled: boolean, port: number) => request<ServerOptions>('/local/startup', {
+    headers: localHeaders, method: 'PUT', body: JSON.stringify({ enabled, port }),
+  }),
+  memo: (signal: AbortSignal) => request<{ text: string }>('/local/memo', { headers: localHeaders, signal }),
+  saveMemo: (text: string) => request<{ text: string }>('/local/memo', {
+    headers: localHeaders, method: 'PUT', body: JSON.stringify({ text }),
+  }),
   agenda: (signal?: AbortSignal) => request<Agenda>('/agenda', { signal }),
   githubSettings: (signal?: AbortSignal) =>
     request<GitHubSettingsResponse>('/agenda/github', { signal }),

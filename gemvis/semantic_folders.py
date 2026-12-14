@@ -164,7 +164,10 @@ class EmbeddingGemmaEncoder:
     def _resolve_local_path(self) -> str | None:
         if self._resolved_path:
             return self._resolved_path
-        if self.local_dir and (self.local_dir / "config.json").exists():
+        if self.local_dir and all((self.local_dir / name).is_file() for name in (
+            "config.json", "model.safetensors", "tokenizer.json", "modules.json",
+            "2_Dense/model.safetensors", "3_Dense/model.safetensors",
+        )):
             self._resolved_path = str(self.local_dir)
             return self._resolved_path
         try:
@@ -787,6 +790,8 @@ class SemanticFolderService:
 
     def status(self) -> dict[str, Any]:
         with self._lock:
+            if self._status["state"] == "model_missing" and self.encoder.is_available():
+                self._status.update(state="idle", model_available=True, error=None)
             return json.loads(json.dumps(self._status, ensure_ascii=False))
 
     def _set_state(self, state: str, **updates: Any) -> None:

@@ -1,3 +1,4 @@
+import { QuickMemo } from './LocalTools';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -132,6 +133,7 @@ export default function AgendaPanel() {
             onChange={() => void changeTask(() => api.tasks.update(task.id, { completed: true }))} />{task.text}</label></li>
         )}</ul> : <p>{tr('남은 할 일이 없어요.', 'No open tasks.')}</p>}
       </div>
+      <QuickMemo />
       <div className="agenda-calendar"><h3>{tr('구글 캘린더', 'Google Calendar')}</h3>
         {data.calendar.items.length ? <ul>{data.calendar.items.slice(0, 6).map((event, index) => {
           const href = safeLink(event.url, 'calendar.google.com') || safeLink(event.url, 'www.google.com');

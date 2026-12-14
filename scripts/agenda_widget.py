@@ -1,9 +1,11 @@
 """Desktop agenda window. Run while the local Gemvis server is running."""
 import argparse
 import json
+import os
+import sys
 from datetime import datetime
 from queue import Empty, Queue
-from threading import Thread
+from threading import Event, Thread
 from urllib.parse import quote, urlparse
 from urllib.request import build_opener, ProxyHandler, Request
 import tkinter as tk
@@ -11,7 +13,7 @@ from tkinter import font, ttk
 import webbrowser
 
 
-def main(port: int):
+def main(port: int, managed: bool = False):
     base = f"http://127.0.0.1:{port}"
     pending = Queue()
     root = tk.Tk()
@@ -373,15 +375,37 @@ def main(port: int):
     switch("tasks")
     entry.bind("<Return>", lambda _event: add_task(draft.get(), "add"))
     draft.trace_add("write", lambda *_args: update_actions())
-    refresh()
+    if managed:
+        # EOF also closes the window if the parent is stopped unexpectedly.
+        closed = Event()
+
+        def watch_parent():
+            os.read(sys.stdin.fileno(), 1)
+            closed.set()
+
+        def check_parent():
+            if closed.is_set():
+                root.destroy()
+            else:
+                root.after(150, check_parent)
+
+        Thread(target=watch_parent, daemon=True).start()
+        check_parent()
+        root.update_idletasks()
+        print("ready", flush=True)
+        root.after(800, refresh)
+    else:
+        refresh()
     poll()
     root.mainloop()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=8000)
+    from server_port import server_port
+    parser.add_argument("--port", type=int, default=server_port())
+    parser.add_argument("--managed", action="store_true")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("invalid local port")
-    main(args.port)
+    main(args.port, args.managed)
