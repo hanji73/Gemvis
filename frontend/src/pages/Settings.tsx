@@ -14,13 +14,9 @@ import type {
   WorkScheduleMap,
   DayHours,
   FileRecord,
-  AnalysisStatus,
   ApiMessage,
 } from '../types';
 
-const STATUS_ICON: Record<AnalysisStatus, string> = {
-  pending: '⏳', processing: '⚙️', completed: '✅', failed: '❌',
-};
 
 const DAY_KEYS: (keyof WorkScheduleMap)[] = [
   'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
@@ -257,6 +253,7 @@ export default function Settings() {
 
   return (
     <div className="page settings-page">
+      <h1 className="workspace-title">{t('nav.settings')}</h1>
       {msg && <div className="toast">{msg}</div>}
 
       {/* Priority 1 — Live watcher state + primary controls */}
@@ -680,7 +677,7 @@ export default function Settings() {
               const sizeKb = f.size_bytes ? (f.size_bytes / 1024).toFixed(1) : '-';
               return (
                 <div key={f.file_id} className="file-row" title={f.error ?? f.analysis_status}>
-                  <span className="file-status-icon">{STATUS_ICON[f.analysis_status]}</span>
+                  <span className={`status-indicator status-${f.analysis_status}`} aria-hidden="true" />
                   <div className="file-meta">
                     <div className={`file-name${completed ? ' completed' : ''}`}>
                       {f.file_name}

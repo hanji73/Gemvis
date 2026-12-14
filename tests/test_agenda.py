@@ -1,3 +1,4 @@
+import json
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
@@ -24,17 +25,60 @@ class AgendaTest(unittest.TestCase):
 
     def test_unconfigured_sources_and_read_only_tasks(self):
         today = date.today().isoformat()
-        fixture = [SimpleNamespace(id="1", text="채운당 회의 준비", date=today, completed=False),
+        fixture = [SimpleNamespace(id="1", text="채운당 회의 준비", date=today, completed=False, in_progress=False, github_issue=""),
                    SimpleNamespace(id="2", text="Done", date=today, completed=True),
                    SimpleNamespace(id="3", text="Beyond date", date=(date.today()+timedelta(days=7)).isoformat(), completed=False)]
         with patch.dict("os.environ", {}, clear=True), patch.object(agenda, "GOOGLE_CREDENTIALS", Path("/nonexistent-test-data")), patch.object(tasks, "_load_all", return_value=fixture), patch.object(tasks, "_save_all") as save:
             response = self.local.get("/api/agenda")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
-        self.assertEqual(response.json()["tasks"], [{"id": "1", "text": "채운당 회의 준비", "date": today}])
+        self.assertEqual(response.json()["tasks"], [{"id": "1", "text": "채운당 회의 준비", "date": today, "in_progress": False, "github_issue": ""}])
         self.assertEqual(response.json()["github"]["status"], "unconfigured")
         self.assertEqual(response.json()["calendar"]["status"], "unconfigured")
         save.assert_not_called()
+
+    def test_closed_issue_sync_only_completes_verified_tasks(self):
+        path = self.credentials.with_name("tasks.json")
+        self.enterContext(patch.object(tasks, "TASKS_PATH", path))
+        today = date.today().isoformat()
+        agenda.change_github_credentials("owner/repo", "sample")
+        linked = tasks.add_task("Edited title", today, "owner/repo#1")
+        tasks.update_task(linked.id, in_progress=True)
+        for number in (2, 3, 4, 5):
+            tasks.add_task("Linked", today, f"owner/repo#{number}")
+        tasks.add_task("owner/repo#1 Original", today)
+        legacy = tasks.add_task("owner/repo#6 Original", today)
+        rows = json.loads(path.read_text())
+        del rows[-1]["github_issue"]
+        path.write_text(json.dumps(rows))
+
+        def handle(request):
+            self.assertEqual(request.method, "GET")
+            if request.url.path == "/user":
+                return httpx.Response(200, json={"login": "user"})
+            if request.url.path == "/search/issues":
+                return httpx.Response(200, json={"items": []})
+            number = int(request.url.path.split("/")[-1])
+            if number == 3:
+                return httpx.Response(404)
+            if number == 4:
+                raise httpx.ReadTimeout("timeout")
+            issue = {"number": number, "title": "Original", "state": "open" if number == 2 else "closed"}
+            if number == 5:
+                issue["pull_request"] = {}
+            return httpx.Response(200, json=issue)
+
+        client_type = httpx.Client
+        transport = httpx.MockTransport(handle)
+        with patch.object(agenda.httpx, "Client", side_effect=lambda **kw: client_type(transport=transport, **kw)):
+            response = self.local.get("/api/agenda")
+            self.assertEqual(len(response.json()["tasks"]), 5)
+            completed = [t for t in tasks.list_for_date(today) if t.completed]
+            self.assertEqual([t.id for t in completed], [linked.id, legacy.id])
+            self.assertFalse(completed[0].in_progress)
+            self.assertTrue(completed[0].completed_at)
+            tasks.update_task(linked.id, completed=False)
+            self.assertEqual(len(self.local.get("/api/agenda").json()["tasks"]), 6)
 
     def test_non_local_client_and_host_are_denied(self):
         self.assertEqual(self.local.get("/api/agenda", headers={"Host": "example.com"}).status_code, 403)

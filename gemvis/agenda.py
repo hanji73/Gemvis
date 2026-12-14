@@ -160,7 +160,42 @@ def source(fetch):
         return {"status": "error", "items": []}
 
 
-def github_agenda():
+def sync_closed_issues(rows, credentials, open_items):
+    visible = {f"{item['repo']}#{item['number']}" for item in open_items}
+    candidates = {}
+    for task in rows:
+        if task.locked_by_user:
+            continue
+        reference = tasks.issue_reference(task)
+        repo, _, number = reference.partition("#")
+        if repo in credentials and number.isdecimal() and reference not in visible:
+            candidates.setdefault((repo, number), []).append(task)
+    if not candidates:
+        return
+
+    def check(key):
+        repo, number = key
+        try:
+            response = client.get(f"{GITHUB}/repos/{repo}/issues/{number}",
+                                  headers={"Authorization": f"Bearer {credentials[repo]}"})
+            response.raise_for_status()
+            issue = response.json()
+        except (httpx.HTTPError, ValueError, OSError):
+            return []
+        if (not isinstance(issue, dict) or issue.get("state") != "closed"
+                or issue.get("number") != int(number) or "pull_request" in issue):
+            return []
+        # Old task files don't distinguish typed references from imported issues.
+        return [task for task in candidates[key]
+                if task.github_issue or task.text.partition(" ")[2] == issue.get("title")]
+
+    with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            closed = {task.id: task for matches in pool.map(check, candidates) for task in matches}
+    tasks.complete_closed_issues(closed)
+
+
+def github_agenda(rows=()):
     legacy, config_error = legacy_github()
     try:
         saved = load_github_credentials()
@@ -186,6 +221,8 @@ def github_agenda():
                 failed.extend(repos)
             else:
                 items.extend(result["items"])
+    if rows:
+        sync_closed_issues(rows, {**legacy, **saved}, items)
     status = "error" if len(failed) == sum(len(repos) for _, repos in groups) else "ready"
     return {"status": status, "items": items,
             **({"failed_repositories": failed} if failed else {})}
@@ -263,12 +300,14 @@ def agenda(request: Request, response: Response):
     # Existing uncompleted dates are surfaced as overdue instead.
     rows = tasks.list_open_through(end.date() - timedelta(days=1))
     today_iso = today.isoformat()
-    rows.sort(key=lambda task: (task.date != today_iso, task.date))
     with ThreadPoolExecutor(max_workers=2) as pool:
-        git = pool.submit(github_agenda)
+        git = pool.submit(github_agenda, rows)
         cal = pool.submit(source, lambda client: google(client, start, end))
+        github_data = git.result()
+        rows = tasks.list_open_through(end.date() - timedelta(days=1))
+        rows.sort(key=lambda task: (not task.in_progress, task.date != today_iso, task.date))
         return {
             "today": today.isoformat(),
-            "tasks": [{"id": t.id, "text": t.text, "date": t.date} for t in rows[:25]],
-            "github": git.result(), "calendar": cal.result(),
+            "tasks": [{"id": t.id, "text": t.text, "date": t.date, "in_progress": t.in_progress, "github_issue": t.github_issue} for t in rows],
+            "github": github_data, "calendar": cal.result(),
         }

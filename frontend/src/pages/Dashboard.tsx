@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import AgendaPanel from '../AgendaPanel';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,16 +16,11 @@ const NODE_COLORS: Record<string, string> = {
   tag: 'var(--node-tag)',
 };
 
-const CATEGORY_ICONS: Record<string, string> = {
-  memo: '📝', photo: '📸', screenshot: '🖼️', document: '📄',
-  voice_memo: '🎤', code: '⌨️', data: '📊', other: '📎',
-};
-
-const STATUS_META: Record<AnalysisStatus, { icon: string; key: string; color: string }> = {
-  pending:    { icon: '⏳', key: 'dashboard.statusPending',    color: 'var(--text-muted)' },
-  processing: { icon: '⚙️', key: 'dashboard.statusProcessing', color: 'var(--accent-1)' },
-  completed:  { icon: '✅', key: 'dashboard.statusCompleted',  color: 'var(--node-file)' },
-  failed:     { icon: '❌', key: 'dashboard.statusFailed',     color: 'var(--node-event)' },
+const STATUS_META: Record<AnalysisStatus, { key: string; color: string }> = {
+  pending:    { key: 'dashboard.statusPending',    color: 'var(--text-muted)' },
+  processing: { key: 'dashboard.statusProcessing', color: 'var(--accent-1)' },
+  completed:  { key: 'dashboard.statusCompleted',  color: 'var(--node-file)' },
+  failed:     { key: 'dashboard.statusFailed',     color: 'var(--node-event)' },
 };
 
 export default function Dashboard() {
@@ -61,7 +57,7 @@ export default function Dashboard() {
 
   useEffect(load, [page, sortBy, order, statusFilter]);
 
-  if (!data && !loading) return <div className="page dashboard-page"><AgendaPanel /><p className="empty-state">{t('dashboard.loadError')}</p></div>;
+  if (!data && !loading) return <div className="page dashboard-page"><h1 className="workspace-title">{t('nav.dashboard')}</h1><AgendaPanel /><p className="empty-state">{t('dashboard.loadError')}</p></div>;
 
   const { files = [], pagination = { total: 0, page: 1, total_pages: 1 }, stats, status_counts } = data ?? {};
   const maxTypeCount = stats ? Math.max(...Object.values(stats.node_types), 1) : 1;
@@ -107,16 +103,17 @@ export default function Dashboard() {
 
   return (
     <div className="page dashboard-page">
+      <h1 className="workspace-title">{t('nav.dashboard')}</h1>
       <AgendaPanel />
       {/* KPI strip — primary stats at a glance */}
       <div className="kpi-strip">
         <div className="kpi kpi-hero">
           <div className="kpi-label">{t('nav.graph')}</div>
-          <div className={`kpi-value kpi-value-grad${loading && !data ? ' skeleton' : ''}`}>
+          <div className={`kpi-value${loading && !data ? ' skeleton' : ''}`}>
             {loading && !data ? '—' : (stats?.total_nodes ?? 0).toLocaleString()}
           </div>
           <div className="kpi-sub">
-            {loading && !data ? '—' : (stats?.total_edges ?? 0).toLocaleString()} relations
+            {loading && !data ? '—' : t('dashboard.relationCount', { count: stats?.total_edges ?? 0 })}
           </div>
         </div>
         <div className="kpi">
@@ -142,7 +139,7 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="kpi kpi-privacy">
-          <div className="kpi-privacy-icon" aria-hidden="true">🔒</div>
+          <div className="kpi-privacy-icon" aria-hidden="true"><Icon name="lock" size={22} /></div>
           <div>
             <div className="kpi-privacy-title">{t('dashboard.privacyTitle')}</div>
             <div className="kpi-privacy-desc">{t('dashboard.privacyDesc')}</div>
@@ -154,7 +151,7 @@ export default function Dashboard() {
       <div className="distribution-row">
         <div className="bento">
           <div className="bento-label">
-            <span className="bento-label-icon">▦</span>
+            <span className="bento-label-icon"><Icon name="chart" /></span>
             {t('dashboard.nodeTypeDist')}
           </div>
           {loading && !data ? (
@@ -189,7 +186,7 @@ export default function Dashboard() {
 
         <div className="bento">
           <div className="bento-label">
-            <span className="bento-label-icon">▣</span>
+            <span className="bento-label-icon"><Icon name="folder" /></span>
             {t('dashboard.fileCategory')}
           </div>
           {loading && !data ? (
@@ -201,7 +198,7 @@ export default function Dashboard() {
               {categories.map(([cat, count]) => (
                 <div key={cat} className="type-bar-row">
                   <span className="type-bar-label">
-                    {CATEGORY_ICONS[cat] ?? '📎'} {cat}
+                    {cat}
                   </span>
                   <div className="type-bar-track">
                     <div
@@ -228,7 +225,7 @@ export default function Dashboard() {
         <div className="bento bento-col-12 bento-files">
           <div className="files-card-header">
             <div className="bento-label files-card-title">
-              <span className="bento-label-icon">📋</span>
+              <span className="bento-label-icon"><Icon name="file" /></span>
               {t('dashboard.fileList', { total: pagination.total })}
               <button
                 type="button"
@@ -267,7 +264,7 @@ export default function Dashboard() {
                     onClick={() => { setStatusFilter(s); setPage(1); }}
                     title={label}
                   >
-                    <span className="status-chip-icon">{meta.icon}</span>
+                    <span className="status-indicator" style={{ color: meta.color }} aria-hidden="true" />
                     {label}
                     <span className="status-chip-count">{count}</span>
                   </button>
@@ -287,7 +284,7 @@ export default function Dashboard() {
                   }}
                   title={t('dashboard.retryFailedHint', { defaultValue: '실패한 파일을 다시 분석합니다' })}
                 >
-                  {retrying ? '⏳' : '🔄'} {t('dashboard.retryFailed', { defaultValue: '실패 재시도' })}
+                  {retrying ? t('common.loading') : t('dashboard.retryFailed', { defaultValue: '실패 재시도' })}
                 </button>
               )}
             </div>
@@ -358,7 +355,7 @@ export default function Dashboard() {
                           className={`status-badge status-badge-${f.analysis_status}`}
                           title={f.error ?? label}
                         >
-                          <span aria-hidden="true">{meta.icon}</span> {label}
+                          <span className="status-indicator" aria-hidden="true" /> {label}
                         </span>
                       </td>
                       <td className="file-name-cell">
@@ -368,7 +365,7 @@ export default function Dashboard() {
                       <td>
                         {f.category ? (
                           <span className="badge">
-                            {CATEGORY_ICONS[f.category] ?? '📎'} {f.category}
+                            {f.category}
                           </span>
                         ) : (
                           <span className="cell-muted">—</span>

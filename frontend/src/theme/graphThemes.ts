@@ -42,7 +42,7 @@ const withAlpha = (hex: string, alpha: number): string => {
 const buildNodeTypes = (palette: Record<string, string>): Record<string, GraphNodeVisual> => {
   const out: Record<string, GraphNodeVisual> = {};
   for (const [k, v] of Object.entries(palette)) {
-    out[k] = { color: v, glow: withAlpha(v, 0.45) };
+    out[k] = { color: v, glow: withAlpha(v, 0.22) };
   }
   return out;
 };

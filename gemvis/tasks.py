@@ -20,6 +20,8 @@ import json
 import logging
 import re
 import uuid
+from threading import RLock
+from tempfile import NamedTemporaryFile
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -29,6 +31,8 @@ logger = logging.getLogger(__name__)
 
 TASKS_PATH = Path.home() / ".gemvis" / "tasks.json"
 
+_task_lock = RLock()
+_ISSUE_REF = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -51,6 +55,9 @@ class Task:
     rollover_count: int = 0
     # Once the user manually toggles the checkbox, LLM evaluation skips it.
     locked_by_user: bool = False
+    in_progress: bool = False
+    # None marks older records whose only identifier is the title prefix.
+    github_issue: str | None = ""
 
     @classmethod
     def from_dict(cls, d: dict) -> "Task":
@@ -66,6 +73,8 @@ class Task:
             evidence=d.get("evidence"),
             rollover_count=int(d.get("rollover_count", 0) or 0),
             locked_by_user=bool(d.get("locked_by_user", False)),
+            github_issue=d.get("github_issue"),
+            in_progress=bool(d.get("in_progress")) and not d.get("completed"),
         )
 
 
@@ -97,19 +106,29 @@ def _load_all() -> list[Task]:
 def _save_all(tasks: list[Task]) -> None:
     TASKS_PATH.parent.mkdir(parents=True, exist_ok=True)
     payload = [asdict(t) for t in tasks]
-    with TASKS_PATH.open("w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
+    temp_path = None
+    try:
+        with NamedTemporaryFile("w", encoding="utf-8", dir=TASKS_PATH.parent, delete=False) as f:
+            temp_path = Path(f.name)
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        temp_path.replace(TASKS_PATH)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 def clear_all() -> None:
     """Drop every stored task. Called from the global "데이터 초기화" action."""
-    _save_all([])
+    with _task_lock:
+        _save_all([])
 
 
 # ── CRUD ────────────────────────────────────────────────────────
 
 
-def add_task(text: str, target_date: str) -> Task:
+def add_task(text: str, target_date: str, github_issue: str = "") -> Task:
+    if github_issue and not _ISSUE_REF.fullmatch(github_issue):
+        raise ValueError("Invalid GitHub issue reference")
     _validate_date(target_date)
     cleaned = (text or "").strip()
     if not cleaned:
@@ -121,54 +140,87 @@ def add_task(text: str, target_date: str) -> Task:
     task = Task(
         id=uuid.uuid4().hex,
         text=cleaned,
+        github_issue=github_issue.lower(),
         date=target_date,
         original_date=target_date,
         created_at=now_iso,
     )
-    tasks = _load_all()
-    tasks.append(task)
-    _save_all(tasks)
-    return task
+    with _task_lock:
+        tasks = _load_all()
+        tasks.append(task)
+        _save_all(tasks)
+        return task
 
 
 def update_task(
     task_id: str,
     *,
     completed: Optional[bool] = None,
+    in_progress: Optional[bool] = None,
     text: Optional[str] = None,
 ) -> Optional[Task]:
     """Apply a manual edit. Any completion change locks the task from LLM eval."""
-    tasks = _load_all()
-    target: Optional[Task] = None
-    for t in tasks:
-        if t.id == task_id:
-            target = t
-            break
-    if target is None:
-        return None
-    if completed is not None and completed != target.completed:
-        target.completed = completed
-        target.completed_at = (
-            datetime.now().isoformat(timespec="seconds") if completed else None
-        )
-        target.locked_by_user = True
-    if text is not None:
-        new_text = text.strip()
-        if not new_text:
-            raise ValueError("Task text must not be empty")
-        target.text = new_text
-    _save_all(tasks)
-    return target
+    with _task_lock:
+        tasks = _load_all()
+        target: Optional[Task] = None
+        for t in tasks:
+            if t.id == task_id:
+                target = t
+                break
+        if target is None:
+            return None
+        if completed is not None and completed != target.completed:
+            target.completed = completed
+            target.completed_at = (
+                datetime.now().isoformat(timespec="seconds") if completed else None
+            )
+            target.locked_by_user = True
+        if in_progress is not None:
+            target.in_progress = in_progress
+        if target.completed:
+            target.in_progress = False
+        if text is not None:
+            new_text = text.strip()
+            if not new_text:
+                raise ValueError("Task text must not be empty")
+            target.text = new_text
+        _save_all(tasks)
+        return target
 
 
 def delete_task(task_id: str) -> bool:
-    tasks = _load_all()
-    before = len(tasks)
-    tasks = [t for t in tasks if t.id != task_id]
-    if len(tasks) == before:
-        return False
-    _save_all(tasks)
-    return True
+    with _task_lock:
+        tasks = _load_all()
+        before = len(tasks)
+        tasks = [t for t in tasks if t.id != task_id]
+        if len(tasks) == before:
+            return False
+        _save_all(tasks)
+        return True
+
+
+def issue_reference(task: Task) -> str:
+    if task.github_issue is not None:
+        return task.github_issue
+    prefix, _, title = task.text.partition(" ")
+    return prefix.lower() if title and _ISSUE_REF.fullmatch(prefix) else ""
+
+
+def complete_closed_issues(snapshots: dict[str, Task]) -> None:
+    if not snapshots:
+        return
+    with _task_lock:
+        current = _load_all()
+        changed = False
+        for task in current:
+            if task != snapshots.get(task.id) or task.completed or task.locked_by_user:
+                continue
+            task.completed = True
+            task.completed_at = datetime.now().isoformat(timespec="seconds")
+            task.in_progress = False
+            changed = True
+        if changed:
+            _save_all(current)
 
 
 def list_for_date(target_date: str) -> list[Task]:
@@ -217,16 +269,17 @@ def progress_in_range(
 def rollover_to_today() -> int:
     """Move every incomplete task whose date < today into today. Returns moved count."""
     today = datetime.now().date().isoformat()
-    tasks = _load_all()
-    moved = 0
-    for t in tasks:
-        if not t.completed and t.date < today:
-            t.date = today
-            t.rollover_count += 1
-            moved += 1
-    if moved:
-        _save_all(tasks)
-    return moved
+    with _task_lock:
+        tasks = _load_all()
+        moved = 0
+        for t in tasks:
+            if not t.completed and t.date < today:
+                t.date = today
+                t.rollover_count += 1
+                moved += 1
+        if moved:
+            _save_all(tasks)
+        return moved
 
 
 # ── LLM evaluation ──────────────────────────────────────────────
@@ -366,40 +419,43 @@ def evaluate_tasks_for_date(
         logger.warning("Task evaluation: unparseable LLM output: %r", (raw or "")[:200])
         return 0
 
-    eligible_ids = {t.id for t in eligible}
-    allowed_paths = {fm.get("path", "") for fm in file_meta if fm.get("path")}
-    updated = 0
-    for t in all_tasks:
-        if t.id not in eligible_ids:
-            continue
-        result = parsed.get(t.id)
-        if not isinstance(result, dict):
-            continue
-        completed = bool(result.get("completed", False))
-        related = result.get("related_files", [])
-        evidence = result.get("evidence", "")
+    snapshots = {t.id: t for t in eligible}
+    with _task_lock:
+        all_tasks = _load_all()
+        allowed_paths = {fm.get("path", "") for fm in file_meta if fm.get("path")}
+        updated = 0
+        for t in all_tasks:
+            if snapshots.get(t.id) != t:
+                continue
+            result = parsed.get(t.id)
+            if not isinstance(result, dict):
+                continue
+            completed = bool(result.get("completed", False))
+            related = result.get("related_files", [])
+            evidence = result.get("evidence", "")
 
-        clean_related: list[str] = []
-        if isinstance(related, list):
-            for p in related:
-                if isinstance(p, str) and p in allowed_paths:
-                    clean_related.append(p)
+            clean_related: list[str] = []
+            if isinstance(related, list):
+                for p in related:
+                    if isinstance(p, str) and p in allowed_paths:
+                        clean_related.append(p)
 
-        changed = False
-        if completed and not t.completed:
-            t.completed = True
-            t.completed_at = datetime.now().isoformat(timespec="seconds")
-            changed = True
-        if clean_related != t.related_files:
-            t.related_files = clean_related
-            changed = True
-        new_evidence = (str(evidence)[:280] if evidence else None) or None
-        if new_evidence != t.evidence:
-            t.evidence = new_evidence
-            changed = True
-        if changed:
-            updated += 1
+            changed = False
+            if completed and not t.completed:
+                t.completed = True
+                t.in_progress = False
+                t.completed_at = datetime.now().isoformat(timespec="seconds")
+                changed = True
+            if clean_related != t.related_files:
+                t.related_files = clean_related
+                changed = True
+            new_evidence = (str(evidence)[:280] if evidence else None) or None
+            if new_evidence != t.evidence:
+                t.evidence = new_evidence
+                changed = True
+            if changed:
+                updated += 1
 
-    if updated:
-        _save_all(all_tasks)
+        if updated:
+            _save_all(all_tasks)
     return updated

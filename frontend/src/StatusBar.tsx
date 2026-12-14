@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import type { GraphStats, WatcherStatus } from './types';
@@ -42,7 +43,7 @@ export default function StatusBar() {
         <span>gemma-4-E2B-it</span>
       </div>
       <div className="statusbar-item">
-        <span>🔒</span>
+        <Icon name="lock" size={14} />
         <span>100% Local</span>
       </div>
       <div className="statusbar-item muted">

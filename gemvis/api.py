@@ -169,12 +169,14 @@ class SemanticFolderIndexRequest(BaseModel):
 # ── Tasks (calendar to-do) ──────────────────────────────────────
 
 class TaskCreateRequest(BaseModel):
+    github_issue: str = ""
     text: str
     date: str
 
 
 class TaskUpdateRequest(BaseModel):
     completed: bool | None = None
+    in_progress: bool | None = None
     text: str | None = None
 
 
@@ -185,6 +187,8 @@ class TaskOut(BaseModel):
     original_date: str
     created_at: str
     completed: bool
+    in_progress: bool
+    github_issue: str | None = None
     completed_at: str | None = None
     related_files: list[str] = []
     evidence: str | None = None
@@ -885,7 +889,7 @@ def tasks_list(date: str, lang: str = Depends(get_lang)):
 def tasks_create(req: TaskCreateRequest, lang: str = Depends(get_lang)):
     _parse_date(req.date, lang)
     try:
-        task = tasks_store.add_task(req.text, req.date)
+        task = tasks_store.add_task(req.text, req.date, req.github_issue)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return _task_out(task)
@@ -894,7 +898,7 @@ def tasks_create(req: TaskCreateRequest, lang: str = Depends(get_lang)):
 @app.patch("/api/tasks/{task_id}")
 def tasks_update(task_id: str, req: TaskUpdateRequest):
     try:
-        task = tasks_store.update_task(task_id, completed=req.completed, text=req.text)
+        task = tasks_store.update_task(task_id, completed=req.completed, text=req.text, in_progress=req.in_progress)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if task is None:

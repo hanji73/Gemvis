@@ -1,3 +1,4 @@
+import Icon, { type IconName } from '../Icon';
 import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,9 +16,9 @@ interface Props {
   onResizeStart?: (e: React.MouseEvent) => void;
 }
 
-const TYPE_LABELS: Record<string, string> = {
-  file: '📄', person: '👤', place: '📍', project: '📁',
-  event: '📅', date: '🕐', tag: '🏷',
+const TYPE_ICONS: Partial<Record<string, IconName>> = {
+  file: 'file', person: 'person', place: 'pin', project: 'folder',
+  event: 'calendar', date: 'clock', tag: 'tag',
 };
 
 const ENTITY_KEYS = ['people', 'places', 'projects', 'dates', 'events'] as const;
@@ -79,7 +80,7 @@ export default function NodeDetailPanel({ node, adjacency, graphNodes, onNavigat
         />
       )}
       <div className="graph-detail-header">
-        <span className="graph-detail-type-icon">{TYPE_LABELS[node.type] || '◈'}</span>
+        <span className="graph-detail-type-icon"><Icon name={TYPE_ICONS[node.type] ?? 'graph'} /></span>
         <div className="graph-detail-title-wrap">
           <span className="graph-detail-type-badge">{node.type}</span>
           <h3 className="graph-detail-title">{node.name}</h3>
@@ -133,7 +134,7 @@ export default function NodeDetailPanel({ node, adjacency, graphNodes, onNavigat
                       className="graph-detail-entity"
                       onClick={() => onNavigate(`${nodeType}:${name}`)}
                     >
-                      <span className="graph-detail-entity-icon">{TYPE_LABELS[nodeType]}</span>
+                      <span className="graph-detail-entity-icon"><Icon name={TYPE_ICONS[nodeType] ?? 'graph'} /></span>
                       {name}
                     </button>
                   ));
@@ -177,7 +178,7 @@ export default function NodeDetailPanel({ node, adjacency, graphNodes, onNavigat
                     className="graph-detail-entity"
                     onClick={() => onNavigate(e.id)}
                   >
-                    <span className="graph-detail-entity-icon">{TYPE_LABELS[e.type] || '◈'}</span>
+                    <span className="graph-detail-entity-icon"><Icon name={TYPE_ICONS[e.type] ?? 'graph'} /></span>
                     {e.name}
                   </button>
                 ))}
@@ -193,7 +194,7 @@ export default function NodeDetailPanel({ node, adjacency, graphNodes, onNavigat
         <div className="graph-detail-section graph-detail-insights">
           {insights.bridge_score != null && insights.bridge_score > 0 && (
             <div className="graph-detail-bridge">
-              <span className="graph-detail-bridge-badge">🔗 {t('graph.panel.bridgeNode')}</span>
+              <span className="graph-detail-bridge-badge"><Icon name="link" size={14} /> {t('graph.panel.bridgeNode')}</span>
               <p className="graph-detail-bridge-desc">{t('graph.panel.bridgeDesc')}</p>
             </div>
           )}
@@ -208,7 +209,7 @@ export default function NodeDetailPanel({ node, adjacency, graphNodes, onNavigat
                     className="graph-detail-entity"
                     onClick={() => onNavigate(co.entity_id)}
                   >
-                    <span className="graph-detail-entity-icon">{TYPE_LABELS[co.entity_type] || '◈'}</span>
+                    <span className="graph-detail-entity-icon"><Icon name={TYPE_ICONS[co.entity_type] ?? 'graph'} /></span>
                     {co.entity_name}
                     <span className="graph-detail-co-count">
                       {t('graph.panel.filesCount', { count: co.shared_count })}

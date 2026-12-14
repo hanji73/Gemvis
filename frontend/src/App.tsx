@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useState, useEffect } from 'react';
 import { BrowserRouter, NavLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +13,6 @@ import ScanToast from './ScanToast';
 import NoopToast from './NoopToast';
 import Onboarding from './Onboarding';
 import { SearchProvider } from './SearchContext';
-import FloatingParticles from './FloatingParticles';
 import { useDockPosition } from './useDockPosition';
 
 interface NavItem {
@@ -22,33 +22,12 @@ interface NavItem {
   labelKey: string;
 }
 
-const CalendarIcon = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-    <line x1="16" y1="2" x2="16" y2="6" />
-    <line x1="8" y1="2" x2="8" y2="6" />
-    <line x1="3" y1="10" x2="21" y2="10" />
-  </svg>
-);
-
-const GraphIcon = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="6" cy="6" r="2.5" />
-    <circle cx="18" cy="8" r="2.5" />
-    <circle cx="8" cy="18" r="2.5" />
-    <circle cx="18" cy="18" r="2.5" />
-    <line x1="8.2" y1="7.2" x2="15.8" y2="7.5" />
-    <line x1="7" y1="8.5" x2="7.5" y2="15.5" />
-    <line x1="10.2" y1="17.2" x2="15.5" y2="17.5" />
-  </svg>
-);
-
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', end: true, icon: '◈', labelKey: 'nav.dashboard' },
-  { to: '/calendar', icon: CalendarIcon, labelKey: 'nav.calendar' },
-  { to: '/graph', icon: GraphIcon, labelKey: 'nav.graph' },
-  { to: '/search', icon: '✦', labelKey: 'nav.search' },
-  { to: '/settings', icon: '⚙', labelKey: 'nav.settings' },
+  { to: '/', end: true, icon: <Icon name="dashboard" size={19} />, labelKey: 'nav.dashboard' },
+  { to: '/calendar', icon: <Icon name="calendar" size={19} />, labelKey: 'nav.calendar' },
+  { to: '/graph', icon: <Icon name="graph" size={19} />, labelKey: 'nav.graph' },
+  { to: '/search', icon: <Icon name="search" size={19} />, labelKey: 'nav.search' },
+  { to: '/settings', icon: <Icon name="settings" size={19} />, labelKey: 'nav.settings' },
 ];
 
 const ONBOARDING_KEY = 'gemvis.onboardingCompleted';
@@ -117,6 +96,7 @@ export default function App() {
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [statusbarVisible, setStatusbarVisible] = useState(readStatusbar);
   const { position: dockPosition } = useDockPosition();
+  const isMac = navigator.platform.toUpperCase().includes('MAC');
 
   const completeOnboarding = () => {
     try { window.localStorage.setItem(ONBOARDING_KEY, '1'); } catch { /* ignore */ }
@@ -134,7 +114,6 @@ export default function App() {
   // Cmd/Ctrl+K → open command palette
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const isMac = navigator.platform.toUpperCase().includes('MAC');
       const mod = isMac ? e.metaKey : e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -143,7 +122,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, []);
+  }, [isMac]);
 
   useEffect(() => {
     const open = () => setSpotlightOpen(true);
@@ -158,7 +137,6 @@ export default function App() {
   return (
     <BrowserRouter>
       <SearchProvider>
-      <FloatingParticles />
       <div className={`app-shell dock-${dockPosition}${statusbarVisible ? '' : ' statusbar-hidden'}`}>
         {/* Floating glass dock — icon-only, vertically centered on the left */}
         <nav className="hud-dock" aria-label="Primary">
@@ -192,13 +170,10 @@ export default function App() {
             title={t('topbar.searchOpen')}
             aria-label={t('topbar.searchOpen')}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
+            <Icon name="search" size={16} />
             <span className="hud-dock-search-label">{t('topbar.searchPlaceholder')}</span>
             <kbd className="hud-dock-search-kbd">
-              <span aria-hidden="true">⌘</span>K
+              {isMac ? '⌘K' : 'Ctrl+K'}
             </kbd>
           </button>
         </nav>

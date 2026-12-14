@@ -220,10 +220,10 @@ export const api = {
   tasks: {
     list: (date: string) =>
       request<TaskListResponse>(`/tasks?date=${encodeURIComponent(date)}`),
-    add: (text: string, date: string) =>
+    add: (text: string, date: string, githubIssue?: string) =>
       request<Task>('/tasks', {
         method: 'POST',
-        body: JSON.stringify({ text, date }),
+        body: JSON.stringify({ text, date, github_issue: githubIssue }),
       }),
     update: (id: string, body: { completed?: boolean; text?: string }) =>
       request<Task>(`/tasks/${encodeURIComponent(id)}`, {

@@ -13,14 +13,14 @@ import type {
 
 const ACTIVE_STATES = new Set<SemanticFolderState>(['indexing', 'clustering', 'materializing']);
 
-const STATE_META: Record<SemanticFolderState, { icon: string; key: string }> = {
-  model_missing: { icon: '△', key: 'dashboard.semanticStateModelMissing' },
-  idle: { icon: '○', key: 'dashboard.semanticStateIdle' },
-  indexing: { icon: '◌', key: 'dashboard.semanticStateIndexing' },
-  clustering: { icon: '✦', key: 'dashboard.semanticStateClustering' },
-  materializing: { icon: '↗', key: 'dashboard.semanticStateMaterializing' },
-  ready: { icon: '●', key: 'dashboard.semanticStateReady' },
-  error: { icon: '!', key: 'dashboard.semanticStateError' },
+const STATE_META: Record<SemanticFolderState, { key: string }> = {
+  model_missing: { key: 'dashboard.semanticStateModelMissing' },
+  idle: { key: 'dashboard.semanticStateIdle' },
+  indexing: { key: 'dashboard.semanticStateIndexing' },
+  clustering: { key: 'dashboard.semanticStateClustering' },
+  materializing: { key: 'dashboard.semanticStateMaterializing' },
+  ready: { key: 'dashboard.semanticStateReady' },
+  error: { key: 'dashboard.semanticStateError' },
 };
 
 const REVIEW_DOMAIN_TOKENS = ['review', 'unclassified', 'ambiguous', 'low-confidence', '검토', '미분류'];
@@ -228,19 +228,17 @@ export default function SemanticOrganizerPanel() {
     <section className="bento bento-col-12 semantic-organizer" data-testid="semantic-organizer">
       <header className="semantic-organizer-head">
         <div className="semantic-organizer-title-block">
-          <div className="semantic-orbit" aria-hidden="true"><span /><span /><span /></div>
           <div>
-            <div className="bento-label semantic-organizer-title">
-              <span className="semantic-kicker">EMBEDDINGGEMMA</span>
+            <h2 className="bento-label semantic-organizer-title">
               {t('dashboard.semanticTitle')}
-            </div>
+            </h2>
             <p>{t('dashboard.semanticSubtitle')}</p>
           </div>
         </div>
 
         <div className="semantic-organizer-controls">
           <span className={`semantic-state semantic-state-${state}${active ? ' active' : ''}`}>
-            <span aria-hidden="true">{stateMeta.icon}</span>
+            <span className="status-indicator" aria-hidden="true" />
             {t(stateMeta.key)}
           </span>
           <button

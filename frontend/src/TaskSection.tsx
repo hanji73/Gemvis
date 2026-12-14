@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -290,7 +291,7 @@ function TaskItem({ task, busy, onToggle, onDelete, showInGraph, openInExplorer 
                     title={t('calendar.openFolderTitle')}
                     aria-label={t('calendar.openFolderTitle')}
                   >
-                    📂
+                    <Icon name="folder" size={14} />
                   </button>
                 </li>
               );

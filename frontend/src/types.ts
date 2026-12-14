@@ -378,6 +378,7 @@ export interface SemanticMaterializeResult {
 // toggles lock the task from further auto-evaluation.
 
 export interface Task {
+  github_issue?: string | null;
   id: string;
   text: string;
   date: string;            // YYYY-MM-DD (current assignment, may have rolled over)
@@ -427,7 +428,7 @@ export type GitHubSettingsResponse = { repositories: GitHubRepository[] };
 export type AgendaSource<T> = { status: 'ready' | 'unconfigured' | 'error'; items: T[] };
 export type Agenda = {
   today: string;
-  tasks: { id: string; text: string; date: string }[];
+  tasks: { id: string; text: string; date: string; github_issue?: string | null }[];
   github: AgendaSource<{ kind: 'issue' | 'pr'; repo: string; number: number; title: string; url: string; state: string }> & { failed_repositories?: string[] };
   calendar: AgendaSource<{ title: string; start: string; url?: string }>;
 };

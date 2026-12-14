@@ -58,6 +58,18 @@ export default function GitHubSettings() {
 
   return <>
     <p className="settings-help">{t('githubSettings.description')}</p>
+    <details className="github-settings-help">
+      <summary>{t('githubSettings.helpTitle')}</summary>
+      <ol>
+        <li>
+          {t('githubSettings.helpToken')}{' '}
+          <a href="https://github.com/settings/personal-access-tokens/new?name=Gemvis&issues=read&pull_requests=read"
+            target="_blank" rel="noreferrer">{t('githubSettings.helpTokenLink')}</a>
+        </li>
+        <li>{t('githubSettings.helpPermissions')}</li>
+        <li>{t('githubSettings.helpConnect')}</li>
+      </ol>
+    </details>
     {repositories?.length ? <ul className="github-settings-repositories">
       {repositories.map(({ repository: repo, source }) => <li key={repo}>
         <div>

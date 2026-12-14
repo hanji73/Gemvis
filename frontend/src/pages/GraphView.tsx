@@ -868,7 +868,7 @@ export default function GraphView() {
               if (isFocused || isHovered) {
                 ctx.beginPath();
                 ctx.fillStyle = glow;
-                const haloR = isFocused ? 13 : 10;
+                const haloR = isFocused ? 10 : 8;
                 ctx.arc(node.x, node.y, haloR, 0, Math.PI * 2);
                 ctx.fill();
               }
@@ -879,15 +879,11 @@ export default function GraphView() {
                 isHighlighted || isNeighbor || matchesTypeFilter ? 5 :
                 4.2;
               const r = radiusForDegree(degree.get(node.id) ?? 0, baseRadius);
-              ctx.shadowColor = color;
-              ctx.shadowBlur = (isFocused || isHovered) ? 14 / globalScale : emphasis === 'dim' ? 0 : 5 / globalScale;
 
               ctx.beginPath();
               ctx.fillStyle = color;
               ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
               ctx.fill();
-              ctx.shadowBlur = 0;
-              ctx.shadowColor = 'transparent';
 
               if (isFocused) {
                 ctx.strokeStyle = theme.focusRing === 'accent' && theme.focusRingColor

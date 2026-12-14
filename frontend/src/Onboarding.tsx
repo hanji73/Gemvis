@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from './api';
@@ -12,20 +13,13 @@ interface DirItem {
 export default function Onboarding({ onComplete }: { onComplete: () => void }) {
   const { t, i18n } = useTranslation();
   const currentLang = (i18n.resolvedLanguage || i18n.language || 'ko') as Lang;
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(1);
   const [dirs, setDirs] = useState<DirItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [analyzeImages, setAnalyzeImages] = useState(true);
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
-
-  useEffect(() => {
-    if (step === 0) {
-      const timer = setTimeout(() => setStep(1), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [step]);
 
   useEffect(() => {
     api.watcherStatus().then((s) => {
@@ -67,60 +61,6 @@ export default function Onboarding({ onComplete }: { onComplete: () => void }) {
 
   const TOTAL_STEPS = 4;
 
-  // Step 0: Splash
-  if (step === 0) {
-    return (
-      <div className="onboarding" onClick={() => setStep(1)}>
-        <div className="onboarding-splash">
-          <div className="hud-ring hud-ring-outer" />
-          <div className="hud-ring hud-ring-inner" />
-          <img src="/Gemvis_logo_white_v2.png" alt="Gemvis" className="onboarding-splash-logo" />
-          <div className="hud-label">G E M V I S</div>
-          <svg className="hud-graph" viewBox="0 0 400 400">
-            <g className="hud-graph-edges">
-              {/* Wave 1: primary branches from ring */}
-              <line className="hud-edge e0" x1="185" y1="82" x2="155" y2="25" />
-              <line className="hud-edge e1" x1="305" y1="128" x2="355" y2="68" />
-              <line className="hud-edge e2" x1="308" y1="275" x2="358" y2="328" />
-              <line className="hud-edge e3" x1="112" y1="302" x2="52" y2="350" />
-              <line className="hud-edge e4" x1="82" y1="162" x2="26" y2="118" />
-              {/* Wave 2: secondary growth */}
-              <line className="hud-edge e5" x1="155" y1="25" x2="228" y2="12" />
-              <line className="hud-edge e6" x1="355" y1="68" x2="382" y2="125" />
-              <line className="hud-edge e7" x1="358" y1="328" x2="382" y2="372" />
-              <line className="hud-edge e8" x1="52" y1="350" x2="16" y2="312" />
-              <line className="hud-edge e9" x1="52" y1="350" x2="68" y2="388" />
-              <line className="hud-edge e10" x1="26" y1="118" x2="18" y2="52" />
-              {/* Wave 3: tertiary spread */}
-              <line className="hud-edge e11" x1="228" y1="12" x2="278" y2="38" />
-              <line className="hud-edge e12" x1="358" y1="328" x2="328" y2="372" />
-              <line className="hud-edge e13" x1="26" y1="118" x2="62" y2="75" />
-            </g>
-            <g className="hud-graph-nodes">
-              {/* Wave 1 nodes */}
-              <circle className="hud-gnode n0" cx="155" cy="25" r="11" />
-              <circle className="hud-gnode n1" cx="355" cy="68" r="9" />
-              <circle className="hud-gnode n2" cx="358" cy="328" r="10" />
-              <circle className="hud-gnode n3" cx="52" cy="350" r="9" />
-              <circle className="hud-gnode n4" cx="26" cy="118" r="10" />
-              {/* Wave 2 nodes */}
-              <circle className="hud-gnode n5" cx="228" cy="12" r="7" />
-              <circle className="hud-gnode n6" cx="382" cy="125" r="5" />
-              <circle className="hud-gnode n7" cx="382" cy="372" r="6" />
-              <circle className="hud-gnode n8" cx="16" cy="312" r="6" />
-              <circle className="hud-gnode n9" cx="68" cy="388" r="5" />
-              <circle className="hud-gnode n10" cx="18" cy="52" r="7" />
-              {/* Wave 3 nodes */}
-              <circle className="hud-gnode n11" cx="278" cy="38" r="4" />
-              <circle className="hud-gnode n12" cx="328" cy="372" r="4" />
-              <circle className="hud-gnode n13" cx="62" cy="75" r="4" />
-            </g>
-          </svg>
-        </div>
-      </div>
-    );
-  }
-
   // Step 1: Welcome
   if (step === 1) {
     return (
@@ -131,21 +71,21 @@ export default function Onboarding({ onComplete }: { onComplete: () => void }) {
           <p className="onboarding-desc">{t('onboarding.welcomeDesc', { lng: 'en' })}</p>
           <div className="onboarding-features">
             <div className="onboarding-feature">
-              <span className="onboarding-feature-icon">🔒</span>
+              <span className="onboarding-feature-icon"><Icon name="lock" size={20} /></span>
               <div>
                 <div className="onboarding-feature-title">{t('onboarding.featureLocalTitle', { lng: 'en' })}</div>
                 <div className="onboarding-feature-desc">{t('onboarding.featureLocalDesc', { lng: 'en' })}</div>
               </div>
             </div>
             <div className="onboarding-feature">
-              <span className="onboarding-feature-icon">◈</span>
+              <span className="onboarding-feature-icon"><Icon name="graph" size={20} /></span>
               <div>
                 <div className="onboarding-feature-title">{t('onboarding.featureGraphTitle', { lng: 'en' })}</div>
                 <div className="onboarding-feature-desc">{t('onboarding.featureGraphDesc', { lng: 'en' })}</div>
               </div>
             </div>
             <div className="onboarding-feature">
-              <span className="onboarding-feature-icon">✦</span>
+              <span className="onboarding-feature-icon"><Icon name="search" size={20} /></span>
               <div>
                 <div className="onboarding-feature-title">{t('onboarding.featureSearchTitle', { lng: 'en' })}</div>
                 <div className="onboarding-feature-desc">{t('onboarding.featureSearchDesc', { lng: 'en' })}</div>
@@ -216,7 +156,7 @@ export default function Onboarding({ onComplete }: { onComplete: () => void }) {
               className={`onboarding-image-option${analyzeImages ? ' selected' : ''}`}
               onClick={() => setAnalyzeImages(true)}
             >
-              <span className="onboarding-image-option-icon">🖼️</span>
+              <span className="onboarding-image-option-icon"><Icon name="image" size={20} /></span>
               <div className="onboarding-image-option-title">{t('onboarding.imageOptionOn')}</div>
               <div className="onboarding-image-option-desc">{t('onboarding.imageOptionOnDesc')}</div>
             </button>
@@ -225,7 +165,7 @@ export default function Onboarding({ onComplete }: { onComplete: () => void }) {
               className={`onboarding-image-option${!analyzeImages ? ' selected' : ''}`}
               onClick={() => setAnalyzeImages(false)}
             >
-              <span className="onboarding-image-option-icon">⚡</span>
+              <span className="onboarding-image-option-icon"><Icon name="file" size={20} /></span>
               <div className="onboarding-image-option-title">{t('onboarding.imageOptionOff')}</div>
               <div className="onboarding-image-option-desc">{t('onboarding.imageOptionOffDesc')}</div>
             </button>
@@ -259,7 +199,7 @@ export default function Onboarding({ onComplete }: { onComplete: () => void }) {
               className={`onboarding-image-option${webSearchEnabled ? ' selected' : ''}`}
               onClick={() => setWebSearchEnabled(true)}
             >
-              <span className="onboarding-image-option-icon">🌐</span>
+              <span className="onboarding-image-option-icon"><Icon name="globe" size={20} /></span>
               <div className="onboarding-image-option-title">{t('onboarding.webSearchOptionOn')}</div>
               <div className="onboarding-image-option-desc">{t('onboarding.webSearchOptionOnDesc')}</div>
             </button>
@@ -268,7 +208,7 @@ export default function Onboarding({ onComplete }: { onComplete: () => void }) {
               className={`onboarding-image-option${!webSearchEnabled ? ' selected' : ''}`}
               onClick={() => setWebSearchEnabled(false)}
             >
-              <span className="onboarding-image-option-icon">🔒</span>
+              <span className="onboarding-image-option-icon"><Icon name="lock" size={20} /></span>
               <div className="onboarding-image-option-title">{t('onboarding.webSearchOptionOff')}</div>
               <div className="onboarding-image-option-desc">{t('onboarding.webSearchOptionOffDesc')}</div>
             </button>

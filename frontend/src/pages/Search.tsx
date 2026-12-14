@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import { useRef, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Markdown from 'react-markdown';
@@ -13,7 +14,7 @@ const readSessionsOpen = (): boolean => {
     if (v === '0') return false;
     if (v === '1') return true;
   } catch { /* ignore */ }
-  return true; // default open on first visit
+  return window.matchMedia('(min-width: 761px)').matches;
 };
 
 function formatTimestamp(ts: number): string {
@@ -207,7 +208,6 @@ export default function Search() {
         <div className="chat-messages">
           {messages.length === 0 && (
             <div className="chat-empty">
-              <div className="chat-empty-glow" aria-hidden="true">✦</div>
               <h2 className="chat-empty-title">{t('chat.title')}</h2>
               <p className="chat-empty-hint">{t('chat.emptyHint')}</p>
               <div className="suggestions">
@@ -325,7 +325,7 @@ export default function Search() {
                       className="debug-result-item debug-web-item"
                       title={w.url}
                     >
-                      <span className="debug-type">🌐</span>
+                      <span className="debug-type"><Icon name="globe" size={13} /></span>
                       <span className="debug-name">{w.title}</span>
                       {w.snippet && (
                         <span className="debug-muted" style={{ fontSize: '0.75em', display: 'block', marginTop: '2px' }}>

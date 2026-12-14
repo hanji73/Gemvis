@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -570,7 +571,6 @@ function DayDetail({ date, detail, loading, busy, onRegenerate, onDelete, onClos
         date={date}
         title={t('calendar.daily')}
         period="daily"
-        emoji="📆"
         summary={detail?.daily ?? null}
         busy={busy}
         onRegenerate={onRegenerate}
@@ -580,7 +580,6 @@ function DayDetail({ date, detail, loading, busy, onRegenerate, onDelete, onClos
         date={date}
         title={t('calendar.work')}
         period="work"
-        emoji="🗂️"
         summary={detail?.work ?? null}
         busy={busy}
         onRegenerate={onRegenerate}
@@ -590,7 +589,6 @@ function DayDetail({ date, detail, loading, busy, onRegenerate, onDelete, onClos
         date={date}
         title={t('calendar.personal')}
         period="personal"
-        emoji="🏠"
         summary={detail?.personal ?? null}
         busy={busy}
         onRegenerate={onRegenerate}
@@ -604,14 +602,13 @@ interface SummaryBlockProps {
   date: string;
   title: string;
   period: SummaryPeriod;
-  emoji: string;
   summary: DailySummary | null;
   busy: boolean;
   onRegenerate: (period: SummaryPeriod) => void;
   onDelete: (period: SummaryPeriod) => void;
 }
 
-function SummaryBlock({ date, title, period, emoji, summary, busy, onRegenerate, onDelete }: SummaryBlockProps) {
+function SummaryBlock({ date, title, period, summary, busy, onRegenerate, onDelete }: SummaryBlockProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
@@ -631,7 +628,7 @@ function SummaryBlock({ date, title, period, emoji, summary, busy, onRegenerate,
     <section className={`summary-block summary-${period}`}>
       <header className="summary-block-head">
         <h3>
-          <span>{emoji}</span> {t('calendar.summaryHeading', { label: title })}
+          <Icon name={period === 'daily' ? 'calendar' : period === 'work' ? 'folder' : 'home'} /> {t('calendar.summaryHeading', { label: title })}
           <span
             className="summary-block-info"
             tabIndex={0}
@@ -670,7 +667,7 @@ function SummaryBlock({ date, title, period, emoji, summary, busy, onRegenerate,
       ) : (
         <>
           <div className="summary-block-stats">
-            <span>📄 {summary.file_count} files</span>
+            <span><Icon name="file" size={14} /> {summary.file_count} files</span>
             {summary.created_count > 0 && <span className="stat-create">+ {summary.created_count}</span>}
             {summary.modified_count > 0 && <span className="stat-modify">~ {summary.modified_count}</span>}
             {summary.deleted_count > 0 && <span className="stat-delete">− {summary.deleted_count}</span>}
@@ -701,7 +698,7 @@ function SummaryBlock({ date, title, period, emoji, summary, busy, onRegenerate,
                         title={t('calendar.openFolderTitle')}
                         aria-label={t('calendar.openFolderTitle')}
                       >
-                        📂
+                        <Icon name="folder" size={14} />
                       </button>
                     </li>
                   );

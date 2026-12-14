@@ -5,6 +5,11 @@
     "env": {"ko": ".env에서 연결됨", "en": "Connected through .env", "ja": ".env で接続済み", "zh": "通过 .env 连接"},
     "repository": {"ko": "저장소", "en": "Repository", "ja": "リポジトリ", "zh": "仓库"},
     "token": {"ko": "GitHub 토큰", "en": "GitHub token", "ja": "GitHub トークン", "zh": "GitHub 令牌"},
+    "helpTitle": {"ko": "GitHub 연결 방법", "en": "How to connect GitHub", "ja": "GitHub の連携方法", "zh": "如何连接 GitHub"},
+    "helpTokenLink": {"ko": "GitHub 토큰 발급 페이지", "en": "GitHub token settings", "ja": "GitHub トークン発行ページ", "zh": "GitHub 令牌创建页面"},
+    "helpToken": {"ko": "GitHub에서 Fine-grained 토큰을 만드세요.", "en": "Create a fine-grained token on GitHub.", "ja": "GitHub で Fine-grained トークンを作成します。", "zh": "在 GitHub 上创建细粒度令牌。"},
+    "helpPermissions": {"ko": "저장소 소유자와 연결할 저장소를 선택하고, Issues와 Pull requests 권한을 각각 Read-only로 설정하세요.", "en": "Select the owner and repository, then grant read-only access to Issues and Pull requests.", "ja": "所有者とリポジトリを選び、Issues と Pull requests の権限を Read-only に設定します。", "zh": "选择仓库所有者和要连接的仓库，将 Issues 和 Pull requests 权限设为 Read-only。"},
+    "helpConnect": {"ko": "아래에 owner/repository 형식의 저장소 이름과 발급받은 토큰을 입력한 뒤 저장소 연결을 누르세요.", "en": "Enter the repository as owner/repository and paste the token below, then select Connect repository.", "ja": "下に owner/repository 形式の名前とトークンを入力し、「リポジトリを接続」を押します。", "zh": "在下方输入 owner/repository 格式的仓库名称及令牌，然后点击连接仓库。"},
     "replace": {"ko": "토큰 변경", "en": "Replace token", "ja": "トークンを変更", "zh": "更换令牌"},
     "remove": {"ko": "저장 토큰 삭제", "en": "Remove saved token", "ja": "保存したトークンを削除", "zh": "移除已保存的令牌"},
     "connect": {"ko": "저장소 연결", "en": "Connect repository", "ja": "リポジトリを接続", "zh": "连接仓库"},
@@ -973,6 +978,12 @@
       "en": "File contents, search, and graph all stay local. Nothing is sent to external servers.",
       "ja": "ファイル内容・検索・グラフはすべてローカル保存。外部サーバには送信されません。",
       "zh": "文件内容、搜索与图谱全部本地保存,不发送到外部服务器。"
+    },
+    "relationCount": {
+      "ko": "연결 {{count}}개",
+      "en": "{{count}} relationships",
+      "ja": "接続 {{count}} 件",
+      "zh": "{{count}} 条关联"
     },
     "analyzedLabel": {
       "ko": "분석 완료",

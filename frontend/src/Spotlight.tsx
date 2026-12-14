@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -5,16 +6,6 @@ import ReactMarkdown from 'react-markdown';
 import { api } from './api';
 import type { SearchResponse, ChatFile } from './types';
 import { useSearch } from './SearchContext';
-
-const TYPE_ICONS: Record<string, string> = {
-  file: '📄',
-  person: '👤',
-  place: '📍',
-  project: '🗂️',
-  event: '📅',
-  date: '🕐',
-  tag: '🏷️',
-};
 
 interface SpotlightProps {
   open: boolean;
@@ -177,7 +168,7 @@ export default function Spotlight({ open, onClose }: SpotlightProps) {
     <div className="spotlight-overlay" onClick={onClose}>
       <div className="spotlight" onClick={(e) => e.stopPropagation()}>
         <div className="spotlight-header">
-          <span className="spotlight-icon">🔍</span>
+          <span className="spotlight-icon"><Icon name="search" size={19} /></span>
           <input
             ref={inputRef}
             type="text"
@@ -210,7 +201,7 @@ export default function Spotlight({ open, onClose }: SpotlightProps) {
 
           {error && (
             <div className="spotlight-error">
-              ⚠️ {error}
+              {error}
             </div>
           )}
 
@@ -243,7 +234,7 @@ export default function Spotlight({ open, onClose }: SpotlightProps) {
                         onMouseEnter={() => setSelectedIndex(idx)}
                       >
                         <span className="spotlight-item-icon">
-                          {TYPE_ICONS.file}
+                          <Icon name="file" />
                         </span>
                         <div className="spotlight-item-content">
                           <div className="spotlight-item-name">{displayName}</div>
