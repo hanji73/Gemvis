@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from './api';
 import type { Agenda, AgendaSource } from './types';
@@ -15,7 +15,8 @@ function safeLink(value: string | undefined, host: string) {
 }
 
 export default function AgendaPanel() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isActive = useLocation().pathname === '/';
   const en = (i18n.resolvedLanguage || i18n.language).startsWith('en');
   const tr = (ko: string, english: string) => en ? english : ko;
   const [data, setData] = useState<Agenda>();
@@ -43,6 +44,7 @@ export default function AgendaPanel() {
     }
   }, []);
   useEffect(() => {
+    if (!isActive) return;
     void refresh();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refresh();
@@ -53,7 +55,7 @@ export default function AgendaPanel() {
       current.current = null;
       active?.abort();
     };
-  }, [refresh]);
+  }, [isActive, refresh]);
 
   const locale = en ? 'en-US' : 'ko-KR';
   const dateLabel = (iso: string) => {
@@ -120,14 +122,20 @@ export default function AgendaPanel() {
           return <li key={index}><small>{dateLabel(event.start)}</small>{href ? <a href={href} target="_blank" rel="noreferrer">{title}</a> : <span>{title}</span>}</li>;
         })}</ul> : <p>{sourceNote(data.calendar.status, tr('예정된 일정이 없어요.', 'No upcoming events.'))}</p>}
       </div>
-      <div><h3>GitHub</h3>
+      <div><header className="agenda-github-head">
+        <h3>GitHub</h3>
+        <Link to="/settings">{t('githubSettings.title')}</Link>
+      </header>
+        {!!data.github.failed_repositories?.length && <p role="status">
+          {t('githubSettings.repositoriesFailed', { repositories: data.github.failed_repositories.join(', ') })}
+        </p>}
         {data.github.items.length ? <ul>{data.github.items.map(item => {
           const href = safeLink(item.url, 'github.com');
           return <li key={item.repo + '#' + item.number}>
             <small>{item.repo.split('/').at(-1)} #{item.number} · {item.kind === 'issue' ? tr('이슈', 'Issue') : item.state === 'draft' ? 'Draft PR' : 'PR'}</small>
             {href ? <a href={href} target="_blank" rel="noreferrer">{item.title}</a> : <span>{item.title}</span>}
           </li>;
-        })}</ul> : <p>{sourceNote(data.github.status, tr('열린 이슈·PR이 없어요.', 'No open issues or PRs.'))}</p>}
+        })}</ul> : !data.github.failed_repositories?.length && <p>{sourceNote(data.github.status, tr('열린 이슈·PR이 없어요.', 'No open issues or PRs.'))}</p>}
       </div>
     </div>}
   </section>;

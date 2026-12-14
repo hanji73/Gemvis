@@ -1,4 +1,23 @@
 {
+  "githubSettings": {
+    "title": {"ko": "GitHub 연결", "en": "GitHub connections", "ja": "GitHub 連携", "zh": "GitHub 连接"},
+    "description": {"ko": "저장소마다 GitHub 토큰을 입력하면 내 이슈와 PR을 홈에서 볼 수 있어요.", "en": "Enter a GitHub token for each repository to see your issues and PRs on the dashboard.", "ja": "リポジトリごとにトークンを入力すると、ホームに自分の Issue と PR が表示されます。", "zh": "为每个仓库输入 GitHub 令牌，即可在首页查看自己的议题和 PR。"},
+    "env": {"ko": ".env에서 연결됨", "en": "Connected through .env", "ja": ".env で接続済み", "zh": "通过 .env 连接"},
+    "repository": {"ko": "저장소", "en": "Repository", "ja": "リポジトリ", "zh": "仓库"},
+    "token": {"ko": "GitHub 토큰", "en": "GitHub token", "ja": "GitHub トークン", "zh": "GitHub 令牌"},
+    "replace": {"ko": "토큰 변경", "en": "Replace token", "ja": "トークンを変更", "zh": "更换令牌"},
+    "remove": {"ko": "저장 토큰 삭제", "en": "Remove saved token", "ja": "保存したトークンを削除", "zh": "移除已保存的令牌"},
+    "connect": {"ko": "저장소 연결", "en": "Connect repository", "ja": "リポジトリを接続", "zh": "连接仓库"},
+    "cancel": {"ko": "취소", "en": "Cancel", "ja": "キャンセル", "zh": "取消"},
+    "saving": {"ko": "저장 중…", "en": "Saving…", "ja": "保存中…", "zh": "正在保存…"},
+    "saved": {"ko": "저장소를 연결했어요.", "en": "Repository connected.", "ja": "リポジトリを接続しました。", "zh": "仓库已连接。"},
+    "removed": {"ko": "저장한 토큰을 삭제했어요.", "en": "Saved token removed.", "ja": "保存したトークンを削除しました。", "zh": "已移除保存的令牌。"},
+    "invalidInput": {"ko": "저장소를 owner/repository 형식으로 입력하고 토큰을 확인해 주세요.", "en": "Enter a repository as owner/repository and check your token.", "ja": "owner/repository 形式で入力し、トークンを確認してください。", "zh": "请按 owner/repository 格式填写仓库并检查令牌。"},
+    "loadFailed": {"ko": "GitHub 설정을 불러오지 못했어요. 연결을 확인한 뒤 이 섹션을 다시 열어 주세요.", "en": "Could not load GitHub settings. Check your connection and reopen this section.", "ja": "GitHub 設定を読み込めませんでした。接続を確認し、このセクションを開き直してください。", "zh": "无法加载 GitHub 设置。请检查连接并重新打开此区域。"},
+    "accessFailed": {"ko": "저장소에 접근하지 못했어요. 저장소 이름과 토큰의 이슈·PR 읽기 권한을 확인해 주세요.", "en": "Could not access the repository. Check its name and the token’s issue and PR read permissions.", "ja": "リポジトリにアクセスできませんでした。名前と Issue・PR の読み取り権限を確認してください。", "zh": "无法访问仓库。请检查仓库名称及令牌的议题和 PR 读取权限。"},
+    "saveFailed": {"ko": "GitHub 설정을 저장하지 못했어요.", "en": "Could not save GitHub settings.", "ja": "GitHub 設定を保存できませんでした。", "zh": "无法保存 GitHub 设置。"},
+    "repositoriesFailed": {"ko": "불러오지 못한 저장소 · {{repositories}}", "en": "Could not load {{repositories}}", "ja": "読み込めなかったリポジトリ · {{repositories}}", "zh": "无法加载的仓库 · {{repositories}}"}
+  },
   "folderPicker": {
     "title": {
       "ko": "폴더 선택",

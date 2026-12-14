@@ -1,6 +1,7 @@
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -13,6 +14,10 @@ from gemvis import agenda, tasks
 
 class AgendaTest(unittest.TestCase):
     def setUp(self):
+        temp_dir = self.enterContext(TemporaryDirectory())
+        self.credentials = Path(temp_dir) / "github-agenda.json"
+        self.enterContext(patch.object(agenda, "GITHUB_CREDENTIALS", self.credentials))
+        self.enterContext(patch.dict("os.environ", {}, clear=True))
         app = FastAPI()
         app.include_router(agenda.router)
         self.local = TestClient(app, client=("127.0.0.1", 55000), base_url="http://localhost")
@@ -62,7 +67,7 @@ class AgendaTest(unittest.TestCase):
         with patch.dict("os.environ", config, clear=True), patch.object(tasks, "_load_all", return_value=[]), patch.object(agenda.httpx, "Client", side_effect=lambda **kw: client_type(transport=httpx.MockTransport(handle), **kw)):
             response = self.local.get("/api/agenda")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["github"], {"status": "error", "items": []})
+        self.assertEqual(response.json()["github"], {"status": "error", "items": [], "failed_repositories": ["sample/repo"]})
         self.assertEqual([item["title"] for item in response.json()["calendar"]["items"]], ["종일 일정"])
         self.assertNotIn("PRIVATE UPSTREAM ERROR", response.text)
         self.assertNotIn("sample-access", response.text)
@@ -83,8 +88,76 @@ class AgendaTest(unittest.TestCase):
                 "number": 8, "title": "Sample", "repository_url": "https://api.github.com/repos/owner/kiring",
                 "html_url": "https://github.com/owner/kiring/issues/8", "draft": kind == "pr",
             }]})
-        with patch.dict("os.environ", {"GEMVIS_GITHUB_REPOS": "owner/kiring owner/myunghwa", "GEMVIS_GITHUB_TOKEN": "sample"}, clear=True), httpx.Client(transport=httpx.MockTransport(handle)) as client:
-            self.assertEqual([row["state"] for row in agenda.github(client)], ["open", "draft"])
+        client_type = httpx.Client
+        with patch.dict("os.environ", {"GEMVIS_GITHUB_REPOS": "owner/kiring owner/myunghwa", "GEMVIS_GITHUB_TOKEN": "sample"}), patch.object(agenda.httpx, "Client", side_effect=lambda **kw: client_type(transport=httpx.MockTransport(handle), **kw)):
+            self.assertEqual([row["state"] for row in agenda.github_agenda()["items"]], ["open", "draft"])
+
+    def test_saved_tokens_are_scoped_per_repo_and_override_env(self):
+        identities = {"first_secret": "first-user", "second_secret": "second-user", "legacy_secret": "legacy-user"}
+
+        def handle(request):
+            token = request.headers["Authorization"].removeprefix("Bearer ")
+            login = identities[token]
+            if request.url.path == "/user":
+                return httpx.Response(200, json={"login": login})
+            if request.url.path.startswith("/repos/"):
+                return httpx.Response(200, json=[])
+            repo = "one/demo" if login != "second-user" else "two/demo"
+            self.assertEqual(request.url.path, "/search/issues")
+            query = request.url.params["q"]
+            self.assertTrue(query.endswith(f" repo:{repo}"), query)
+            self.assertIn(login, query)
+            if login == "second-user":
+                return httpx.Response(403, text="expired secret")
+            return httpx.Response(200, json={"items": [{
+                "number": 1, "title": login, "repository_url": f"https://api.github.com/repos/{repo}",
+                "html_url": f"https://github.com/{repo}/issues/1",
+            }]})
+
+        client_type = httpx.Client
+        with patch.dict("os.environ", {"GEMVIS_GITHUB_REPOS": "One/Demo", "GEMVIS_GITHUB_TOKEN": "legacy_secret"}), patch.object(agenda.httpx, "Client", side_effect=lambda **kw: client_type(transport=httpx.MockTransport(handle), **kw)):
+            for repo, token in [("One/Demo", "first_secret"), ("two/demo", "second_secret")]:
+                response = self.local.put(f"/api/agenda/github/{repo}", json={"token": token})
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn(token, response.text)
+            settings = self.local.get("/api/agenda/github")
+            self.assertEqual(settings.headers["Cache-Control"], "no-store")
+            self.assertEqual(settings.json()["repositories"], [
+                {"repository": "one/demo", "source": "settings"},
+                {"repository": "two/demo", "source": "settings"},
+            ])
+            self.assertNotIn("secret", settings.text)
+            result = agenda.github_agenda()
+            self.assertEqual(result["status"], "ready")
+            self.assertEqual(result["failed_repositories"], ["two/demo"])
+            self.assertEqual({item["title"] for item in result["items"]}, {"first-user"})
+
+            settings = self.local.delete("/api/agenda/github/one/demo")
+            self.assertEqual(settings.json()["repositories"][0], {"repository": "one/demo", "source": "env"})
+            self.assertNotIn("first_secret", self.credentials.read_text(encoding="utf-8"))
+            self.assertEqual({item["title"] for item in agenda.github_agenda()["items"]}, {"legacy-user"})
+
+    def test_unauthorized_and_invalid_updates_do_not_store_or_echo_tokens(self):
+        url = "/api/agenda/github/owner/repo"
+        token = "test_secret"
+        for method in ("PUT", "DELETE"):
+            response = self.local.request(method, url, json={"token": token},
+                                          headers={"Origin": "http://localhost:9000"})
+            self.assertEqual(response.status_code, 403)
+            self.assertNotIn(token, response.text)
+
+        response = self.local.put(url, json={"invalid_field": token})
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn(token, response.text)
+
+        agenda.change_github_credentials("owner/repo", "old_token")
+        client_type = httpx.Client
+        transport = httpx.MockTransport(lambda request: httpx.Response(401, text=token))
+        with patch.object(agenda.httpx, "Client", side_effect=lambda **kw: client_type(transport=transport, **kw)):
+            response = self.local.put(url, json={"token": token}, headers={"Origin": "http://localhost"})
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn(token, response.text)
+        self.assertEqual(agenda.load_github_credentials(), {"owner/repo": "old_token"})
 
 
 if __name__ == "__main__":

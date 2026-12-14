@@ -421,10 +421,13 @@ export interface BrowseDirsResponse {
   error: string | null;
 }
 
+export type GitHubRepository = { repository: string; source: 'env' | 'settings' };
+export type GitHubSettingsResponse = { repositories: GitHubRepository[] };
+
 export type AgendaSource<T> = { status: 'ready' | 'unconfigured' | 'error'; items: T[] };
 export type Agenda = {
   today: string;
   tasks: { id: string; text: string; date: string }[];
-  github: AgendaSource<{ kind: 'issue' | 'pr'; repo: string; number: number; title: string; url: string; state: string }>;
+  github: AgendaSource<{ kind: 'issue' | 'pr'; repo: string; number: number; title: string; url: string; state: string }> & { failed_repositories?: string[] };
   calendar: AgendaSource<{ title: string; start: string; url?: string }>;
 };

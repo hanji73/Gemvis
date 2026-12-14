@@ -7319,3 +7319,45 @@ label.dir-check {
   display: block;
   margin-top: 2px;
 }
+
+.github-settings-repositories {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 .8rem;
+}
+.github-settings-repositories li,
+.github-settings-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .5rem;
+}
+.github-settings-repositories li {
+  align-items: center;
+  padding: .5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.github-settings-repositories li div {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+.github-settings-repositories small {
+  display: block;
+  color: var(--text-muted);
+}
+.github-settings-form label {
+  display: grid;
+  gap: .25rem;
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: .82rem;
+}
+.github-settings-form input {
+  min-width: 0;
+  width: 100%;
+  padding: .45rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+}

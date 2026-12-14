@@ -5,36 +5,96 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time, timedelta
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Lock
 from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from gemvis import tasks
 
 router = APIRouter()
+GITHUB_CREDENTIALS = Path.home() / ".gemvis" / "github-agenda.json"
+GITHUB_CREDENTIALS_LOCK = Lock()
 GOOGLE_CREDENTIALS = Path.home() / ".gemvis" / "google-agenda.json"
 GITHUB = "https://api.github.com"
 GOOGLE = "https://www.googleapis.com/calendar/v3"
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+TOKEN = re.compile(r"[A-Za-z0-9_]{1,512}")
 HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?", re.I)
 
 
-def github(client):
+def legacy_github():
     token = os.getenv("GEMVIS_GITHUB_TOKEN")
-    repos = list(dict.fromkeys(os.getenv("GEMVIS_GITHUB_REPOS", "").replace(",", " ").split()))
+    repos = list(dict.fromkeys(os.getenv("GEMVIS_GITHUB_REPOS", "").replace(",", " ").lower().split()))
     if not token and not repos:
-        return None
-    if not token or not repos:
-        raise ValueError("Incomplete GitHub configuration")
-    if len(repos) > 10 or any(not REPO.fullmatch(repo) for repo in repos):
-        raise ValueError("Invalid repository configuration")
+        return {}, False
+    if not token or not repos or len(repos) > 10 or any(not REPO.fullmatch(repo) for repo in repos):
+        return {}, True
+    return dict.fromkeys(repos, token), False
+
+
+def load_github_credentials():
+    try:
+        data = json.loads(GITHUB_CREDENTIALS.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(data, dict) or any(
+        not REPO.fullmatch(repo) or not isinstance(token, str) or not TOKEN.fullmatch(token)
+        for repo, token in data.items()
+    ):
+        raise ValueError("Invalid saved GitHub configuration")
+    return data
+
+
+def change_github_credentials(repo, token):
+    with GITHUB_CREDENTIALS_LOCK:
+        credentials = load_github_credentials()
+        if token is None:
+            credentials.pop(repo, None)
+        else:
+            credentials[repo] = token
+
+        GITHUB_CREDENTIALS.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        temp_path = None
+        try:
+            with NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=GITHUB_CREDENTIALS.parent, delete=False
+            ) as temp:
+                temp_path = Path(temp.name)
+                json.dump(credentials, temp, indent=2)
+            temp_path.replace(GITHUB_CREDENTIALS)
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
+
+
+def github_identity(client, token):
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
     user = client.get(f"{GITHUB}/user", headers=headers)
     user.raise_for_status()
     login = user.json()["login"]
     if not re.fullmatch(r"[A-Za-z0-9-]+", login):
         raise ValueError("Invalid login")
+    return login, headers
+
+
+def validate_github(client, repo, token):
+    _, headers = github_identity(client, token)
+    for resource in ("issues", "pulls"):
+        response = client.get(f"{GITHUB}/repos/{repo}/{resource}",
+                              headers=headers, params={"per_page": 1})
+        if resource == "issues" and response.status_code == 410:
+            # A repository can disable issues and still have pull requests.
+            continue
+        response.raise_for_status()
+    return []
+
+
+def github(client, token, repos):
+    login, headers = github_identity(client, token)
     scope = " ".join(f"repo:{repo}" for repo in repos)
     out = []
     for kind, owner in (("issue", f"assignee:{login}"), ("pr", f"author:{login}")):
@@ -44,13 +104,16 @@ def github(client):
         })
         res.raise_for_status()
         for item in res.json()["items"]:
+            repo = item["repository_url"].split("/repos/", 1)[-1]
+            if repo.lower() not in repos:
+                continue
             if item.get("draft"):
                 state = "draft"
             else:
                 state = "open"
             out.append({
                 "kind": kind, "number": item["number"], "title": item["title"],
-                "repo": item["repository_url"].split("/repos/", 1)[-1],
+                "repo": repo,
                 "url": item["html_url"], "state": state,
             })
     return out
@@ -97,16 +160,102 @@ def source(fetch):
         return {"status": "error", "items": []}
 
 
-@router.get("/api/agenda")
-def agenda(request: Request, response: Response):
+def github_agenda():
+    legacy, config_error = legacy_github()
+    try:
+        saved = load_github_credentials()
+    except (OSError, ValueError):
+        saved, config_error = {}, True
+
+    inherited = [repo for repo in legacy if repo not in saved]
+    groups = [(token, [repo]) for repo, token in saved.items()]
+    if inherited:
+        groups.append((legacy[inherited[0]], inherited))
+    if not groups:
+        return {"status": "error" if config_error else "unconfigured", "items": []}
+
+    items, failed = [], []
+    with ThreadPoolExecutor(max_workers=min(len(groups), 4)) as pool:
+        requests = [
+            (repos, pool.submit(source, lambda client, key=token, scope=repos: github(client, key, scope)))
+            for token, repos in groups
+        ]
+        for repos, pending in requests:
+            result = pending.result()
+            if result["status"] == "error":
+                failed.extend(repos)
+            else:
+                items.extend(result["items"])
+    status = "error" if len(failed) == sum(len(repos) for _, repos in groups) else "ready"
+    return {"status": status, "items": items,
+            **({"failed_repositories": failed} if failed else {})}
+
+
+def github_settings():
+    legacy, _ = legacy_github()
+    try:
+        saved = load_github_credentials()
+    except (OSError, ValueError):
+        raise HTTPException(status_code=500, detail="Could not load GitHub settings") from None
+    return {"repositories": [
+        {"repository": repo, "source": "settings" if repo in saved else "env"}
+        for repo in sorted(legacy.keys() | saved.keys())
+    ]}
+
+
+def local_only(request, response):
     client = request.client
+    host = request.headers.get("host", "")
+    origin = request.headers.get("origin")
     if (
         not client or client.host not in {"127.0.0.1", "::1"}
-        or not HOST.fullmatch(request.headers.get("host", ""))
-        or request.headers.get("sec-fetch-site") == "cross-site"
+        or not HOST.fullmatch(host)
+        or origin not in {None, f"http://{host}", f"https://{host}"}
+        or request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}
     ):
         raise HTTPException(status_code=403, detail="Local access only")
     response.headers["Cache-Control"] = "no-store"
+
+
+@router.get("/api/agenda/github")
+def list_github_settings(request: Request, response: Response):
+    local_only(request, response)
+    return github_settings()
+
+
+@router.put("/api/agenda/github/{owner}/{name}")
+@router.delete("/api/agenda/github/{owner}/{name}")
+async def update_github_settings(owner: str, name: str, request: Request, response: Response):
+    local_only(request, response)
+    repo = f"{owner}/{name}".lower()
+    if not REPO.fullmatch(repo) or owner in {".", ".."} or name in {".", ".."}:
+        raise HTTPException(status_code=422, detail="Enter an owner/repository name")
+
+    token = None
+    if request.method == "PUT":
+        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+            raise HTTPException(status_code=415, detail="JSON required")
+        try:
+            data = await request.json()
+        except (UnicodeError, ValueError):
+            raise HTTPException(status_code=422, detail="Enter a GitHub token") from None
+        token = data.get("token") if isinstance(data, dict) else None
+        if not isinstance(token, str) or not TOKEN.fullmatch(token):
+            raise HTTPException(status_code=422, detail="Enter a GitHub token")
+
+        result = await run_in_threadpool(source, lambda client: validate_github(client, repo, token))
+        if result["status"] == "error":
+            raise HTTPException(status_code=400, detail="Could not access the GitHub repository")
+    try:
+        await run_in_threadpool(change_github_credentials, repo, token)
+    except (OSError, ValueError):
+        raise HTTPException(status_code=500, detail="Could not save GitHub settings") from None
+    return await run_in_threadpool(github_settings)
+
+
+@router.get("/api/agenda")
+def agenda(request: Request, response: Response):
+    local_only(request, response)
     today = datetime.now().date()
     start = datetime.combine(today, time.min).astimezone()
     end = datetime.combine(today + timedelta(days=7), time.min).astimezone()
@@ -116,7 +265,7 @@ def agenda(request: Request, response: Response):
     today_iso = today.isoformat()
     rows.sort(key=lambda task: (task.date != today_iso, task.date))
     with ThreadPoolExecutor(max_workers=2) as pool:
-        git = pool.submit(source, github)
+        git = pool.submit(github_agenda)
         cal = pool.submit(source, lambda client: google(client, start, end))
         return {
             "today": today.isoformat(),

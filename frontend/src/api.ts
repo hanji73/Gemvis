@@ -6,7 +6,7 @@ import type {
   ScanProgress,
   FileListResponse, FileRecord, AnalysisStatus,
   ChatResponse, SSEEvent, SearchFileContext,
-  Agenda, Task, TaskListResponse, TaskEvaluateResponse, TaskProgressResponse,
+  Agenda, GitHubSettingsResponse, Task, TaskListResponse, TaskEvaluateResponse, TaskProgressResponse,
   NodeInsights, BrowseDirsResponse,
   SemanticFolderStatus, SemanticMaterializeResult,
   SemanticFolderIndexOptions,
@@ -28,8 +28,20 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
+function githubRepositoryPath(repository: string): string {
+  return '/agenda/github/' + repository.split('/').map(encodeURIComponent).join('/');
+}
+
 export const api = {
   agenda: (signal?: AbortSignal) => request<Agenda>('/agenda', { signal }),
+  githubSettings: (signal?: AbortSignal) =>
+    request<GitHubSettingsResponse>('/agenda/github', { signal }),
+  saveGitHubRepository: (repository: string, token: string) =>
+    request<GitHubSettingsResponse>(githubRepositoryPath(repository), {
+      method: 'PUT', body: JSON.stringify({ token }),
+    }),
+  removeGitHubRepository: (repository: string) =>
+    request<GitHubSettingsResponse>(githubRepositoryPath(repository), { method: 'DELETE' }),
   graphData: () => request<GraphData>('/graph/data'),
   nodeInsights: (nodeId: string) =>
     request<NodeInsights>(`/graph/insights/${encodeURIComponent(nodeId)}`),

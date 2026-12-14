@@ -19,3 +19,5 @@
 .agenda-form, .agenda-task { display: flex; gap: .35rem; align-items: center; }
 .agenda-form input { min-width: 0; flex: 1; }
 .agenda-form { margin-bottom: .45rem; }
+.agenda-github-head { display: flex; flex-wrap: wrap; gap: .25rem .65rem; justify-content: space-between; align-items: baseline; }
+.agenda-github-head a { font-size: .82rem; }

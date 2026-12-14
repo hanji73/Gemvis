@@ -5,6 +5,7 @@ import { api } from '../api';
 import i18nClient, { SUPPORTED_LANGS, LANG_NATIVE_NAMES, setLanguage, translateApiMessage, type Lang } from '../i18n';
 import { useGraphTheme } from '../theme/useGraphTheme';
 import FolderPicker from '../FolderPicker';
+import GitHubSettings from '../GitHubSettings';
 import ScanMonitor from '../ScanMonitor';
 import { GRAPH_THEMES, GRAPH_THEME_IDS, type GraphThemeId } from '../theme/graphThemes';
 import { useDockPosition, DOCK_POSITIONS, type DockPosition } from '../useDockPosition';
@@ -30,7 +31,7 @@ interface DirItem {
   enabled: boolean;
 }
 
-type SectionId = 'dirs' | 'schedule' | 'files' | 'llm' | 'apikey' | 'danger';
+type SectionId = 'dirs' | 'schedule' | 'files' | 'llm' | 'github' | 'apikey' | 'danger';
 type ScanMode = 'all' | 'documents' | 'images' | 'skeleton';
 
 interface SectionProps {
@@ -91,6 +92,7 @@ export default function Settings() {
     schedule: false,
     files: false,
     llm: false,
+    github: false,
     apikey: false,
     danger: false,
   });
@@ -761,6 +763,10 @@ export default function Settings() {
               </div>
             ))}
           </div>
+        </Section>
+
+        <Section id="github" title={t('githubSettings.title')} open={open} setOpen={setOpen}>
+          <GitHubSettings />
         </Section>
 
         <Section
