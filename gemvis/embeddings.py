@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 
+from gemvis.persistence import staged_file
 from gemvis.config import EMBEDDINGS_PATH, EMBEDDING_MODEL, EMBEDDING_MODEL_PATH
 from gemvis.semantic_folders import EmbeddingGemmaEncoder
 
@@ -81,12 +82,13 @@ class EmbeddingStore:
                 self.path.unlink()
             return
         # Use auto-detected unicode dtype (no object arrays → safe to load)
-        np.savez(
-            self.path,
-            ids=np.array(self._ids),
-            vectors=self._vectors,
-            model_name=np.asarray(self.model_name),
-        )
+        with staged_file(self.path) as temp:
+            np.savez(
+                temp,
+                ids=np.array(self._ids),
+                vectors=self._vectors,
+                model_name=np.asarray(self.model_name),
+            )
 
     # ── operations ─────────────────────────────────────────────────
 

@@ -2,12 +2,14 @@
 
 import json
 import logging
+from threading import Lock
 from pathlib import Path
 from datetime import datetime
 from urllib.parse import quote, unquote
 
 from rdflib import Graph as RDFGraph, Namespace, URIRef, Literal, RDF
 
+from gemvis.persistence import staged_file
 from gemvis.config import GRAPH_PATH
 from gemvis.insight import GemInsight
 from gemvis.embeddings import EmbeddingStore
@@ -44,6 +46,7 @@ class KnowledgeGraph:
         graph_path: str | Path | None = None,
         embeddings: EmbeddingStore | None = None,
     ):
+        self._save_lock = Lock()
         self.graph_path = Path(graph_path) if graph_path else GRAPH_PATH
         self.rdf = RDFGraph()
         self._bind_namespaces()
@@ -314,8 +317,8 @@ class KnowledgeGraph:
 
     def save(self):
         """Save graph to TTL file."""
-        self.graph_path.parent.mkdir(parents=True, exist_ok=True)
-        self.rdf.serialize(destination=str(self.graph_path), format="turtle")
+        with self._save_lock, staged_file(self.graph_path) as temp:
+            self.rdf.serialize(destination=str(temp), format="turtle")
 
         type_prefix = str(GV_TYPE)
         rel_prefix = str(GV_REL)

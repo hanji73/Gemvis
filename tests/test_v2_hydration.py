@@ -547,3 +547,19 @@ class TestStartupRollback:
             assert body["analysis_status"] == "pending", (
                 "Startup hook should have rolled 'processing' → 'pending'"
             )
+
+
+def test_interrupted_save_preserves_previous_graph(kg, monkeypatch):
+    kg.add_node("tag", "original")
+    kg.save()
+    original = kg.graph_path.read_bytes()
+
+    def interrupted(destination, **kwargs):
+        Path(destination).write_bytes(b"partial")
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(kg.rdf, "serialize", interrupted)
+    with pytest.raises(OSError, match="interrupted"):
+        kg.save()
+    assert kg.graph_path.read_bytes() == original
+    assert not list(kg.graph_path.parent.glob(".graph-*.ttl"))

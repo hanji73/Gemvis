@@ -1,3 +1,7 @@
+import { Fragment } from 'react';
+import TaskGroupHeading from './TaskGroupHeading';
+import { taskGroups, taskTitle } from './taskGroups';
+import EditableTask from './EditableTask';
 import Icon from './Icon';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -198,16 +202,25 @@ export default function TaskSection({ date, onChanged }: Props) {
         <div className="task-empty">{t('calendar.tasks.empty')}</div>
       ) : (
         <ul className="task-list">
-          {tasks.map((task) => (
-            <TaskItem
-              key={task.id}
-              task={task}
-              busy={busy}
-              onToggle={() => toggle(task)}
-              onDelete={() => remove(task.id)}
-              showInGraph={showInGraph}
-              openInExplorer={openInExplorer}
-            />
+          {taskGroups(tasks).map(({ repo, rows }) => (
+            <Fragment key={repo ?? 'all'}>
+              {repo !== null && <TaskGroupHeading repo={repo} count={rows.length} />}
+              {rows.map(task => (
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  busy={busy || evaluating}
+                  onSaved={updated => {
+                    setTasks(prev => prev.map(row => row.id === updated.id ? updated : row));
+                    onChanged?.();
+                  }}
+                  onToggle={() => toggle(task)}
+                  onDelete={() => remove(task.id)}
+                  showInGraph={showInGraph}
+                  openInExplorer={openInExplorer}
+                />
+              ))}
+            </Fragment>
           ))}
         </ul>
       )}
@@ -218,44 +231,47 @@ export default function TaskSection({ date, onChanged }: Props) {
 interface TaskItemProps {
   task: Task;
   busy: boolean;
+  onSaved: (updated: Task) => void;
   onToggle: () => void;
   onDelete: () => void;
   showInGraph: (path: string) => void;
   openInExplorer: (path: string) => Promise<void>;
 }
 
-function TaskItem({ task, busy, onToggle, onDelete, showInGraph, openInExplorer }: TaskItemProps) {
+function TaskItem({ task, busy, onSaved, onToggle, onDelete, showInGraph, openInExplorer }: TaskItemProps) {
   const { t } = useTranslation();
   const hasFiles = task.related_files.length > 0;
   return (
     <li className={`task-item${task.completed ? ' task-completed' : ''}`}>
-      <label className="task-row">
-        <input
-          type="checkbox"
-          className="task-check"
-          checked={task.completed}
-          onChange={onToggle}
-          disabled={busy}
-        />
-        <span className="task-text">{task.text}</span>
-        {task.rollover_count > 0 && task.original_date && (() => {
-          const [, mm, dd] = task.original_date.split('-');
-          const label = `${Number(mm)}/${Number(dd)}`;
-          return (
-            <span
-              className="task-rollover"
-              title={t('calendar.tasks.rolloverTitle', {
-                count: task.rollover_count,
-                date: task.original_date,
-              })}
-            >
-              {t('calendar.tasks.rolloverInline', {
-                date: label,
-                count: task.rollover_count,
-              })}
-            </span>
-          );
-        })()}
+      <EditableTask task={task} disabled={busy} onSaved={onSaved}>
+        <label className="task-row">
+          <input
+            type="checkbox"
+            className="task-check"
+            checked={task.completed}
+            onChange={onToggle}
+            disabled={busy}
+          />
+          <span className="task-text">{taskTitle(task)}</span>
+          {task.rollover_count > 0 && task.original_date && (() => {
+            const [, mm, dd] = task.original_date.split('-');
+            const label = `${Number(mm)}/${Number(dd)}`;
+            return (
+              <span
+                className="task-rollover"
+                title={t('calendar.tasks.rolloverTitle', {
+                  count: task.rollover_count,
+                  date: task.original_date,
+                })}
+              >
+                {t('calendar.tasks.rolloverInline', {
+                  date: label,
+                  count: task.rollover_count,
+                })}
+              </span>
+            );
+          })()}
+        </label>
         <button
           type="button"
           className="task-delete"
@@ -266,7 +282,7 @@ function TaskItem({ task, busy, onToggle, onDelete, showInGraph, openInExplorer 
         >
           ×
         </button>
-      </label>
+      </EditableTask>
       {task.completed && hasFiles && (
         <details className="task-related summary-block-files">
           <summary>{t('calendar.tasks.relatedFiles', { count: task.related_files.length })}</summary>

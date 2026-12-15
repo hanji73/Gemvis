@@ -44,6 +44,7 @@ from gemvis.scheduler import SummaryScheduler
 from gemvis.chat import ChatEngine
 from gemvis import tasks as tasks_store
 from gemvis.agenda import router as agenda_router
+from gemvis.task_similarity import TitleVectors
 from gemvis.local_tools import router as local_router
 from gemvis.desktop_widget import widget
 from gemvis.local_llama import local_llama
@@ -82,6 +83,7 @@ async def _services(app: FastAPI):
         model_name=config.EMBEDDING_MODEL,
         local_dir=config.EMBEDDING_MODEL_PATH,
     )
+    app.state.task_vectors = TitleVectors(embedding_encoder)
     graph = KnowledgeGraph(embeddings=EmbeddingStore(encoder=embedding_encoder))
     # v2 crash recovery: any file nodes stuck in "processing" from a prior
     # run (e.g. Gemma 4 crashed mid-analysis) are flipped back to "pending"
@@ -122,16 +124,21 @@ async def _services(app: FastAPI):
         widget.restore()
     except OSError:
         logger.exception("Desktop widget unavailable")
+    try:
+        watcher.restore_scan()
+    except (OSError, ValueError, TypeError, KeyError):
+        logger.exception("Could not restore the pending scan")
     logger.info("Gemvis initialized")
     try:
         yield
     finally:
         widget.shutdown()
-    if scheduler:
-        scheduler.stop()
-    if watcher and watcher.is_running():
-        watcher.stop()
-    logger.info("Gemvis shutdown")
+        if scheduler:
+            scheduler.stop()
+        if watcher:
+            watcher.stop()
+            watcher.shutdown_scan()
+        logger.info("Gemvis shutdown")
 
 
 app = FastAPI(title="Gemvis", lifespan=lifespan)
@@ -192,13 +199,21 @@ class TaskCreateRequest(BaseModel):
     date: str
 
 
+class TaskMergeRequest(BaseModel):
+    merge_from: str
+    github_issue: str
+
+
 class TaskUpdateRequest(BaseModel):
+    memo: str | None = None
+    github_issue: str | None = None
     completed: bool | None = None
     in_progress: bool | None = None
     text: str | None = None
 
 
 class TaskOut(BaseModel):
+    memo: str = ""
     id: str
     text: str
     date: str
@@ -452,28 +467,6 @@ def watcher_stop():
     }
 
 
-def _count_watched_files(dirs: list[Path]) -> int:
-    """Count supported files physically present in watch directories.
-
-    Uses the shared ``config.is_ignored_path`` so this matches exactly
-    which files the watcher would actually pick up.
-    """
-    from gemvis.config import ALL_EXTENSIONS, is_ignored_path
-    total = 0
-    for d in dirs:
-        if not (d.exists() and d.is_dir()):
-            continue
-        try:
-            for path in d.rglob("*"):
-                if is_ignored_path(path):
-                    continue
-                if path.is_file() and path.suffix.lower() in ALL_EXTENSIONS:
-                    total += 1
-        except OSError:
-            continue
-    return total
-
-
 @app.get("/api/watcher/status")
 def watcher_status():
     # 실제 감시 중인 모든 폴더 (watcher가 실행 중일 때의 실제 상태)
@@ -487,7 +480,7 @@ def watcher_status():
                                 if str(o) == file_type_uri)
 
     # 감시 폴더 내 물리적으로 존재하는 지원 파일 수 (node_modules 등 제외)
-    watched_files_total = _count_watched_files(actual_watch_dirs)
+    watched_files_total = watcher.watched_count() if watcher else 0
 
     return {
         "running": watcher.is_running(),
@@ -643,6 +636,8 @@ def save_config(req: ConfigRequest):
         normalized = config._resolve_dir(req.watch_dir)
         new_dirs = [normalized] if normalized else []
 
+    if watcher and (new_dirs is None or new_dirs == list(watcher.watch_dirs)):
+        return {"status": "saved", "message": "감시 폴더 변경 없음"}
     if new_dirs is not None:
         config.WATCH_DIRS = new_dirs
         config.WATCH_DIR = new_dirs[0] if new_dirs else Path.home() / "gemvis_watch"
@@ -659,8 +654,9 @@ def save_config(req: ConfigRequest):
     # (ScanToast) keeps showing the correct status after reconfiguration.
     preserved_progress = watcher.scan_progress if watcher else None
 
-    if watcher and watcher.is_running():
+    if watcher:
         watcher.stop()
+        watcher.discard_scan()
 
     config.ensure_dirs()
     watcher = FileWatcher(
@@ -701,6 +697,8 @@ def clear_graph():
     - graph.ttl: 지식그래프 (노드 + 엣지)
     - events.ttl: 이벤트 로그 (파일 생성/수정/삭제 타임라인)
     """
+    if watcher:
+        watcher.discard_scan()
     graph.clear()
     recent_insights.clear()
 
@@ -916,12 +914,23 @@ def tasks_create(req: TaskCreateRequest, lang: str = Depends(get_lang)):
 @app.patch("/api/tasks/{task_id}")
 def tasks_update(task_id: str, req: TaskUpdateRequest):
     try:
-        task = tasks_store.update_task(task_id, completed=req.completed, text=req.text, in_progress=req.in_progress)
+        task = tasks_store.update_task(
+            task_id, completed=req.completed, text=req.text, in_progress=req.in_progress,
+            memo=req.memo, github_issue=req.github_issue,
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return _task_out(task)
+
+
+@app.post("/api/tasks/{task_id}/merge")
+def tasks_merge(task_id: str, req: TaskMergeRequest):
+    try:
+        return _task_out(tasks_store.merge_tasks(task_id, req.merge_from, req.github_issue))
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
 
 
 @app.delete("/api/tasks/{task_id}")

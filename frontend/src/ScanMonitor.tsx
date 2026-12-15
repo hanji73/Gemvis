@@ -142,7 +142,7 @@ export default function ScanMonitor({ requestToken = 0, requestedMode }: ScanMon
   let headTitle: string;
   if (scan.status === 'scanning') {
     indicatorClass += ' scanning';
-    headTitle = t('scan.statusScanning', { defaultValue: '분석 진행 중' });
+    headTitle = t(scan.resumed ? 'scan.statusResumed' : 'scan.statusScanning');
   } else if (scan.status === 'paused') {
     indicatorClass += ' paused';
     headTitle = t('scan.statusPaused', { defaultValue: '일시정지됨' });

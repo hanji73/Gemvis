@@ -1,3 +1,7 @@
+import { Fragment } from 'react';
+import TaskGroupHeading from './TaskGroupHeading';
+import { taskGroups, taskTitle } from './taskGroups';
+import EditableTask from './EditableTask';
 import { QuickMemo } from './LocalTools';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -128,9 +132,25 @@ export default function AgendaPanel() {
         {taskStatus && <p role="status" className={`agenda-task-status ${taskStatus}`}>
           {taskStatus === 'saved' ? tr('할 일을 저장했어요.', 'Task saved.') : tr('할 일을 저장하지 못했어요.', 'Could not save the task.')}
         </p>}
-        {data.tasks.length ? <ul>{data.tasks.map(task =>
-          <li key={task.id}><small>{task.date < data.today ? tr('지난 할 일', 'Overdue') : task.date === data.today ? tr('오늘', 'Today') : dateLabel(task.date)}</small><label className="agenda-task"><input type="checkbox" checked={false} disabled={saving}
-            onChange={() => void changeTask(() => api.tasks.update(task.id, { completed: true }))} />{task.text}</label></li>
+        {data.tasks.length ? <ul>{taskGroups(data.tasks).map(({ repo, rows }) =>
+          <Fragment key={repo ?? 'all'}>
+            {repo !== null && <TaskGroupHeading repo={repo} count={rows.length} />}
+            {rows.map(task =>
+                <li key={task.id}><small>{task.date < data.today ? tr('지난 할 일', 'Overdue') : task.date === data.today ? tr('오늘', 'Today') : dateLabel(task.date)}</small>
+                  <EditableTask task={task} suggestions={data.github.suggestions?.[task.id]} disabled={saving} onSaved={updated => {
+                    setData(prev => prev && ({ ...prev, tasks: prev.tasks.map(row => row.id === updated.id ? updated : row) }));
+                    setTaskStatus('saved');
+                    void refresh();
+                  }}>
+                    <label className="agenda-task">
+                      <input type="checkbox" checked={false} disabled={saving}
+                        onChange={() => void changeTask(() => api.tasks.update(task.id, { completed: true }))} />
+                      {taskTitle(task)}
+                    </label>
+                  </EditableTask>
+                </li>
+            )}
+          </Fragment>
         )}</ul> : <p>{tr('남은 할 일이 없어요.', 'No open tasks.')}</p>}
       </div>
       <QuickMemo />
@@ -151,11 +171,14 @@ export default function AgendaPanel() {
         {repositories.size > 0 ? <div className="agenda-repositories">
           {[...repositories].sort(([a], [b]) => a.localeCompare(b)).map(([repo, items]) => (
             <section key={repo} className="agenda-repository">
-              <h4 title={repo}>{repo.split('/').at(-1)}</h4>
+              <h4 title={repo}>{repo.split('/').at(-1)} · {items.length}{tr('건', '')}</h4>
               <ul>{items.map(item => {
                 const href = safeLink(item.url, 'github.com');
                 const reference = `${repo}#${item.number} `;
-                const recorded = data.tasks.some(task => task.github_issue === reference.trim() || task.text.startsWith(reference));
+                const recorded = data.tasks.some(task =>
+                  item.kind === 'pr' || task.github_issue == null
+                    ? task.text.startsWith(reference)
+                    : task.github_issue.toLowerCase() === reference.trim().toLowerCase());
                 const label = item.kind === 'issue' ? tr('배정된 이슈', 'Assigned issue')
                   : item.state === 'draft' ? tr('초안 PR', 'Draft PR') : tr('내 PR', 'My PR');
                 return <li key={item.number}>
@@ -168,7 +191,7 @@ export default function AgendaPanel() {
                   </div>
                   <button type="button" className="btn agenda-record" disabled={saving || recorded}
                     aria-label={`${tr('할 일로 기록', 'Add to my tasks')} · ${item.title}`}
-                    onClick={() => void changeTask(() => api.tasks.add(reference + item.title, data.today, item.kind === 'issue' ? reference.trim() : undefined))}>
+                    onClick={() => void changeTask(() => api.tasks.add(item.kind === 'issue' ? item.title : reference + item.title, data.today, item.kind === 'issue' ? reference.trim() : undefined))}>
                     {recorded ? tr('기록됨', 'Added') : tr('할 일로 기록', 'Add to tasks')}
                   </button>
                 </li>;

@@ -1,5 +1,13 @@
 {
   "local": {
+    "note": {"ko":"메모","en":"Note","ja":"メモ","zh":"备注"},
+    "taskMemo": {"ko":"할 일 메모 · {{text}}","en":"Task note · {{text}}","ja":"タスクのメモ · {{text}}","zh":"任务备注 · {{text}}"},
+    "link": {"ko":"이슈 연결","en":"Link issue","ja":"課題をリンク","zh":"关联议题"},
+    "merge": {"ko":"할 일 합치기","en":"Merge tasks","ja":"タスクを統合","zh":"合并任务"},
+    "confirmMerge": {"ko":"‘{{source}}’ 카드를 ‘{{target}}’에 합칠까요? 현재 제목과 날짜를 유지하고 메모와 이슈를 가져옵니다.","en":"Merge “{{source}}” into “{{target}}”? Keep the current title and date and bring over the notes and issue.","ja":"「{{source}}」を「{{target}}」に統合しますか？現在のタイトルと日付を保持し、メモと課題を引き継ぎます。","zh":"将“{{source}}”合并到“{{target}}”？保留当前标题和日期并合并备注和议题。"},
+    "unlink": {"ko":"연결 해제","en":"Unlink","ja":"リンク解除","zh":"取消关联"},
+    "edit": {"ko":"수정","en":"Edit","ja":"編集","zh":"编辑"},
+    "editTask": {"ko":"할 일 수정 · {{text}}","en":"Edit task · {{text}}","ja":"タスクを編集 · {{text}}","zh":"编辑任务 · {{text}}"},
     "widget": {"ko":"데스크톱 위젯","en":"Desktop widget","ja":"デスクトップウィジェット","zh":"桌面小组件"},
     "widgetOff": {"ko":"켜면 할 일 창이 바로 열리고 다음 서버 시작 때도 함께 열려요.","en":"Open the agenda now and whenever the server starts.","ja":"予定を今すぐ開き、次回からもサーバー起動時に表示します。","zh":"开启后立即显示待办窗口，并随服务器启动。"},
     "widgetOn": {"ko":"위젯이 열려 있어요. 서버를 시작할 때마다 함께 열려요.","en":"Open now and on every server start.","ja":"表示中です。サーバー起動時にも開きます。","zh":"已打开，将随服务器启动。"},
@@ -775,6 +783,12 @@
     }
   },
   "scan": {
+    "statusResumed": {
+      "ko": "남은 파일 이어서 분석 중",
+      "en": "Continuing analysis of remaining files",
+      "ja": "残りのファイルの分析を再開しました",
+      "zh": "正在继续分析剩余文件"
+    },
     "statusScanning": {
       "ko": "파일 분석 중",
       "en": "Analyzing files",

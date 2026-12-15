@@ -1,5 +1,6 @@
 """File system watcher using watchdog."""
 
+import json
 import logging
 import os
 import threading
@@ -16,6 +17,7 @@ from watchdog.events import (
     FileDeletedEvent,
 )
 
+from gemvis.persistence import staged_file
 from gemvis.config import WATCH_DIRS, ALL_EXTENSIONS, SUPPORTED_EXTENSIONS, ensure_dirs, is_ignored_path
 from gemvis.insight import generate_insight, GemInsight
 from gemvis.knowledge_graph import KnowledgeGraph
@@ -25,6 +27,20 @@ from gemvis.schedule import WorkSchedule
 IMAGE_EXTENSIONS = SUPPORTED_EXTENSIONS["image"]
 
 logger = logging.getLogger(__name__)
+
+
+def supported_files(dirs):
+    """Prune ignored directories before descending, including node_modules."""
+    for root in dirs:
+        if is_ignored_path(root):
+            continue
+        for parent, folders, files in os.walk(root):
+            base = Path(parent)
+            folders[:] = [f for f in folders if not is_ignored_path(base / f)]
+            for name in files:
+                path = base / name
+                if path.suffix.lower() in ALL_EXTENSIONS and path.is_file():
+                    yield path
 
 
 class GemvisHandler(FileSystemEventHandler):
@@ -47,6 +63,7 @@ class GemvisHandler(FileSystemEventHandler):
         self.on_file_processed = on_file_processed
         self.event_log = event_log
         self.schedule = schedule
+        self.inventory_version = 0
         self._processed: set[str] = set()
         self._lock = threading.Lock()
         # Pending summary regeneration timers keyed by (YYYY-MM-DD, period)
@@ -76,6 +93,13 @@ class GemvisHandler(FileSystemEventHandler):
             self.event_log.record(action, str(path.resolve()), timestamp=now, period=period)
         except Exception as e:
             logger.error("Failed to record event: %s", e)
+
+    def on_any_event(self, event):
+        if event.event_type in {"created", "deleted", "moved"} and (
+            event.is_directory or self._matches_extension(Path(event.src_path))
+            or self._matches_extension(Path(getattr(event, "dest_path", "")))
+        ):
+            self.inventory_version += 1
 
     def on_created(self, event: FileCreatedEvent):
         if event.is_directory:
@@ -318,6 +342,7 @@ class ScanProgress:
         self.status: str = "idle"  # idle | scanning | paused | done | error
         self.total: int = 0
         self.processed: int = 0
+        self._baseline = 0
         self.current_file: str = ""
         self.error: str = ""
         # Mode of the most recent scan ('all'|'documents'|'images'|'skeleton'|'').
@@ -335,11 +360,12 @@ class ScanProgress:
         self._pause_event.set()
         self._lock = threading.Lock()
 
-    def start(self, total: int, mode: str = ""):
+    def start(self, total: int, mode: str = "", processed: int = 0):
         with self._lock:
             self.status = "scanning"
             self.total = total
-            self.processed = 0
+            self.processed = processed
+            self._baseline = processed
             self.current_file = ""
             self.error = ""
             self.mode = mode
@@ -389,21 +415,24 @@ class ScanProgress:
                 self._started_at = time.monotonic()
                 self._pause_event.set()
 
-    def wait_if_paused(self):
-        self._pause_event.wait()
+    def wait_if_paused(self, ending):
+        while not ending.is_set() and not self._pause_event.wait(0.25):
+            pass
 
     def to_dict(self) -> dict:
         with self._lock:
             elapsed = self._elapsed_before_pause
             if self.status == "scanning" and self._started_at > 0:
                 elapsed += time.monotonic() - self._started_at
-            avg_sec = elapsed / self.processed if self.processed > 0 else 0.0
+            recent = self.processed - self._baseline
+            avg_sec = elapsed / recent if recent > 0 else 0.0
             remaining = self.total - self.processed
             eta_sec = avg_sec * remaining if avg_sec > 0 else 0.0
             return {
                 "status": self.status,
                 "total": self.total,
                 "processed": self.processed,
+                "resumed": self._baseline > 0,
                 "current_file": self.current_file,
                 "error": self.error,
                 "elapsed_sec": round(elapsed, 1),
@@ -435,6 +464,13 @@ class FileWatcher:
         self.schedule = schedule
         self.observer: Observer | None = None
         self._results: list[GemInsight] = []
+        self._scan_thread = None
+        self._scan_lock = threading.Lock()
+        self._ending = threading.Event()
+        self._checkpoint = graph.graph_path.with_suffix(".scan.json")
+        self._count_lock = threading.Lock()
+        self._count_version = -1
+        self._file_count = 0
         # Reuse an injected ScanProgress so the UI doesn't lose progress
         # across watcher restarts (e.g. after /api/config reconfiguration).
         self.scan_progress = scan_progress if scan_progress is not None else ScanProgress()
@@ -456,6 +492,7 @@ class FileWatcher:
     def start(self):
         """Start watching all configured directories."""
         ensure_dirs()
+        self._count_version = -1
         self.observer = Observer()
         scheduled_count = 0
         for d in self.watch_dirs:
@@ -497,14 +534,72 @@ class FileWatcher:
         """Scan existing files in all watch directories (blocking)."""
         self._run_scan(mode=mode)
 
+    def watched_count(self):
+        with self._count_lock:
+            version = self._handler.inventory_version
+            if version != self._count_version:
+                self._file_count = sum(1 for _ in supported_files(self.watch_dirs))
+                self._count_version = version
+            return self._file_count
+
+    def _launch(self, target, *args):
+        with self._scan_lock:
+            if self._scan_thread and self._scan_thread.is_alive():
+                return
+            self._ending.clear()
+            def run():
+                try:
+                    target(*args)
+                except Exception as exc:
+                    logger.exception("Background scan stopped")
+                    self.scan_progress.fail(str(exc))
+
+            self._scan_thread = threading.Thread(target=run, name="gemvis-scan", daemon=True)
+            self._scan_thread.start()
+
     def scan_existing_async(self, mode: str = "all"):
-        """Scan existing files in a background thread (non-blocking)."""
-        if self.scan_progress.status == "scanning":
+        self._launch(self._run_scan, mode)
+
+    def shutdown_scan(self):
+        """Finish the current file before closing the model connection."""
+        with self._scan_lock:
+            self._ending.set()
+            if self._scan_thread:
+                self._scan_thread.join()
+
+    def discard_scan(self):
+        self.shutdown_scan()
+        self._checkpoint.unlink(missing_ok=True)
+
+    def _save_queue(self, mode, paths, total):
+        state = {"mode": mode, "paths": [str(p) for p in paths], "total": total,
+                 "paused": self.scan_progress.status == "paused"}
+        with staged_file(self._checkpoint) as temp:
+            temp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+    def restore_scan(self):
+        if not self._checkpoint.exists():
             return
-        thread = threading.Thread(
-            target=self._run_scan, kwargs={"mode": mode}, name=f"scan-{mode}", daemon=True
-        )
-        thread.start()
+        state = json.loads(self._checkpoint.read_text(encoding="utf-8"))
+        mode = state["mode"]
+        if mode not in ("images", "documents", "all"):
+            raise ValueError("Unknown saved scan mode")
+        roots = [root.resolve() for root in self.watch_dirs]
+        remaining = []
+        from gemvis.preferences import prefs
+        for name in state["paths"]:
+            path = Path(name)
+            if (path.suffix.lower() not in ALL_EXTENSIONS or is_ignored_path(path)
+                    or not path.is_file() or not any(path.resolve().is_relative_to(d) for d in roots)):
+                continue
+            if path.suffix.lower() in IMAGE_EXTENSIONS and not prefs.analyze_images:
+                continue
+            if self.graph.get_status(f"file:{path.resolve()}") != "completed":
+                remaining.append(path)
+        if remaining:
+            self._launch(self._analyze, mode, remaining, max(len(remaining), state["total"]), state["paused"])
+        else:
+            self._checkpoint.unlink(missing_ok=True)
 
     def scan_images_only_async(self):
         """Backwards-compat alias for the new mode-aware scan."""
@@ -544,30 +639,14 @@ class FileWatcher:
             or (mode == "all" and not prefs.analyze_images)
         )
 
-        for watch_dir in self.watch_dirs:
-            if not (watch_dir.exists() and watch_dir.is_dir()):
-                logger.warning("Skipping scan for non-existent directory: %s", watch_dir)
+        for path in supported_files(self.watch_dirs):
+            is_image = path.suffix.lower() in IMAGE_EXTENSIONS
+            if mode == "images" and not is_image:
                 continue
-            for path in watch_dir.rglob("*"):
-                if is_ignored_path(path):
-                    continue
-                if not (path.is_file() and path.suffix.lower() in ALL_EXTENSIONS):
-                    continue
-                is_image = path.suffix.lower() in IMAGE_EXTENSIONS
-                if mode == "images" and not is_image:
-                    continue
-                if mode == "documents" and is_image:
-                    continue
-                node_id = f"file:{path}"
-                # Skip files that are already fully analyzed; pick up
-                # everything else (no node yet, or stuck in pending/processing/failed).
-                # Without this, the live watcher's skeleton pass would mark every
-                # file as "has_node" and the explicit "Extract …" command would
-                # find nothing to do.
-                if not self.graph.has_node(node_id):
-                    targets.append(path)
-                elif self.graph.get_status(node_id) != "completed":
-                    targets.append(path)
+            if mode == "documents" and is_image:
+                continue
+            if self.graph.get_status(f"file:{path.resolve()}") != "completed":
+                targets.append(path)
 
         # Stage 1: bulk skeleton pass — makes every discovered file visible
         # as "pending" before any LLM calls.
@@ -617,12 +696,22 @@ class FileWatcher:
             logger.info("Scan no-op (%s): nothing new to analyze", mode)
             return
 
-        self.scan_progress.start(len(analyze_targets), mode=mode)
+        self._analyze(mode, analyze_targets, len(analyze_targets), False)
+
+    def _analyze(self, mode, analyze_targets, total, paused):
+        self.scan_progress.start(total, mode=mode, processed=total - len(analyze_targets))
+        if paused:
+            self.scan_progress.pause()
+        self._save_queue(mode, analyze_targets, total)
         logger.info("Scan started (%s): %d files to analyze", mode, len(analyze_targets))
 
         errors = 0
-        for path in analyze_targets:
-            self.scan_progress.wait_if_paused()
+        for index, path in enumerate(analyze_targets):
+            self.scan_progress.wait_if_paused(self._ending)
+            if self._ending.is_set():
+                self.graph.save()
+                self._save_queue(mode, analyze_targets[index:], total)
+                return
             self.scan_progress.update(path.name)
             key = str(path.resolve())
             self.graph.update_status(key, "processing", save=False)
@@ -651,7 +740,9 @@ class FileWatcher:
                 logger.error("Failed to process %s: %s", path.name, e)
             if self.scan_progress.processed % self.BATCH_SAVE_EVERY == 0:
                 self.graph.save()
+                self._save_queue(mode, analyze_targets[index + 1:], total)
         self.graph.save()
+        self._checkpoint.unlink(missing_ok=True)
         self.scan_progress.finish()
         logger.info("Scan complete: %d files processed, %d errors", len(analyze_targets), errors)
         try:

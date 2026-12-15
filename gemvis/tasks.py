@@ -20,6 +20,10 @@ import json
 import logging
 import re
 import uuid
+import unicodedata
+from collections import Counter
+from gemvis.task_similarity import clean_title, terms
+from difflib import SequenceMatcher
 from threading import RLock
 from tempfile import NamedTemporaryFile
 from dataclasses import asdict, dataclass, field
@@ -58,6 +62,9 @@ class Task:
     in_progress: bool = False
     # None marks older records whose only identifier is the title prefix.
     github_issue: str | None = ""
+    memo: str = ""
+    # A deliberate unlink must survive the next agenda refresh.
+    ignored_issue: str = ""
 
     @classmethod
     def from_dict(cls, d: dict) -> "Task":
@@ -74,6 +81,8 @@ class Task:
             rollover_count=int(d.get("rollover_count", 0) or 0),
             locked_by_user=bool(d.get("locked_by_user", False)),
             github_issue=d.get("github_issue"),
+            memo=d.get("memo") or "",
+            ignored_issue=d.get("ignored_issue") or "",
             in_progress=bool(d.get("in_progress")) and not d.get("completed"),
         )
 
@@ -147,6 +156,8 @@ def add_task(text: str, target_date: str, github_issue: str = "") -> Task:
     )
     with _task_lock:
         tasks = _load_all()
+        if task.github_issue and any(issue_reference(t) == task.github_issue and not t.completed for t in tasks):
+            raise ValueError("Issue already linked")
         tasks.append(task)
         _save_all(tasks)
         return task
@@ -158,6 +169,8 @@ def update_task(
     completed: Optional[bool] = None,
     in_progress: Optional[bool] = None,
     text: Optional[str] = None,
+    memo: Optional[str] = None,
+    github_issue: Optional[str] = None,
 ) -> Optional[Task]:
     """Apply a manual edit. Any completion change locks the task from LLM eval."""
     with _task_lock:
@@ -179,6 +192,19 @@ def update_task(
             target.in_progress = in_progress
         if target.completed:
             target.in_progress = False
+        if memo is not None:
+            if len(memo) > 10000:
+                raise ValueError("Task memo is too long")
+            target.memo = memo.strip()
+        if github_issue is not None:
+            ref = github_issue.lower()
+            if ref and not _ISSUE_REF.fullmatch(ref):
+                raise ValueError("Invalid issue reference")
+            if ref and any(t.id != task_id and issue_reference(t) == ref for t in tasks):
+                raise ValueError("Issue already linked")
+            if not ref and issue_reference(target):
+                target.ignored_issue = issue_reference(target)
+            target.github_issue = ref
         if text is not None:
             new_text = text.strip()
             if not new_text:
@@ -204,6 +230,106 @@ def issue_reference(task: Task) -> str:
         return task.github_issue
     prefix, _, title = task.text.partition(" ")
     return prefix.lower() if title and _ISSUE_REF.fullmatch(prefix) else ""
+
+
+def _title_key(text):
+    return "".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+def merge_tasks(task_id, source_id, reference):
+    """Keep the original task and absorb one explicitly selected issue card."""
+    with _task_lock:
+        rows = _load_all()
+        by_id = {t.id: t for t in rows}
+        target, source = by_id.get(task_id), by_id.get(source_id)
+        if (not target or not source or target is source or target.completed or source.completed
+                or issue_reference(target) or not reference or issue_reference(source) != reference
+                or any(t is not source and issue_reference(t) == reference for t in rows)):
+            raise ValueError("Tasks changed. Refresh before merging.")
+        memo = "\n\n".join(dict.fromkeys(m for m in (target.memo, source.memo) if m))
+        if len(memo) > 10000:
+            raise ValueError("Combined memo is too long")
+        target.memo = memo
+        target.github_issue = reference
+        target.in_progress |= source.in_progress
+        target.locked_by_user |= source.locked_by_user
+        target.related_files = list(dict.fromkeys(target.related_files + source.related_files))
+        target.evidence = "\n".join(dict.fromkeys(e for e in (target.evidence, source.evidence) if e)) or None
+        rows.remove(source)
+        _save_all(rows)
+        return target
+
+
+def match_assigned_issues(rows, issues, *, complete, vectors=None):
+    if not rows or not issues:
+        return {}
+    snapshots = {t.id: t for t in rows}
+    titles = {ref: clean_title(title) for ref, (title, _) in issues.items()}
+    names = {t.id: clean_title(t.text) for t in rows if not t.completed and not issue_reference(t)}
+    if not names:
+        return {}
+    # Model loading and inference must not block task edits.
+    embeddings = vectors.get([*names.values(), *titles.values()]) if vectors else {}
+    with _task_lock:
+        current = _load_all()
+        used = {issue_reference(t): t for t in current if issue_reference(t)}
+        available = [t for t in current if not t.completed and not issue_reference(t)]
+        counts = Counter(_title_key(t.text) for t in available)
+        candidates = {}
+        contenders = Counter()
+        for task in available:
+            if snapshots.get(task.id) != task:
+                continue
+            try:
+                created = datetime.fromisoformat(task.created_at).timestamp()
+            except ValueError:
+                continue
+            name = names[task.id]
+            matches = []
+            for ref, (title, timestamp) in issues.items():
+                source = used.get(ref)
+                if timestamp < created or (source and (source.completed or snapshots.get(source.id) != source)):
+                    continue
+                key = titles[ref]
+                exact = _title_key(task.text) == _title_key(title)
+                a, b = _title_key(name), _title_key(key)
+                if not exact and min(len(a), len(b)) < 4:
+                    continue
+                ratio = SequenceMatcher(None, a[:300], b[:300]).ratio()
+                score = float(embeddings[name] @ embeddings[key]) if embeddings else 0
+                if not (exact or ratio >= 0.68 or a in b or b in a or score >= 0.92):
+                    continue
+                # Similarity alone can rate opposite actions or different dates highly.
+                strong = exact or (score >= 0.95 and len(terms(name)) >= 2 and terms(name) == terms(key))
+                if strong:
+                    contenders[ref] += 1
+                matches.append((strong, exact, max(score, ratio), ref))
+            if matches:
+                candidates[task.id] = sorted(matches, reverse=True)
+
+        suggestions = {}
+        changed = False
+        for task in available:
+            matches = candidates.get(task.id)
+            if not matches:
+                continue
+            strong, _, _, ref = matches[0]
+            key = _title_key(task.text)
+            if (complete and strong and ref not in used and len(key) >= 4 and counts[key] == 1
+                    and contenders[ref] == 1 and sum(m[0] for m in matches) == 1
+                    and ref != task.ignored_issue):
+                task.github_issue = ref
+                used[ref] = task
+                changed = True
+            else:
+                suggestions[task.id] = [
+                    {"reference": r, "title": issues[r][0],
+                     **({"merge_from": used[r].id} if r in used else {})}
+                    for _, _, _, r in matches[:3]]
+        if changed:
+            _save_all(current)
+        return {tid: [m for m in options if m.get("merge_from") or m["reference"] not in used]
+                for tid, options in suggestions.items()}
 
 
 def complete_closed_issues(snapshots: dict[str, Task]) -> None:

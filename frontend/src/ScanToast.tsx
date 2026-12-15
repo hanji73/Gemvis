@@ -82,7 +82,7 @@ export default function ScanToast() {
       {/* header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
-          {scan.status === 'scanning' && t('scan.statusScanning')}
+          {scan.status === 'scanning' && t(scan.resumed ? 'scan.statusResumed' : 'scan.statusScanning')}
           {scan.status === 'paused' && t('scan.statusPaused')}
           {scan.status === 'done' && t('scan.statusDone')}
           {scan.status === 'error' && t('scan.statusError')}

@@ -67,13 +67,13 @@ def save_memo(memo: Memo):
 
 # Only fixed server arguments and trusted runtime paths are used. No command
 # or path is accepted from the browser.
-def launch_command(port):
-    args = ["-m", "uvicorn", "gemvis.api:app", "--host", "127.0.0.1",
-            "--port", str(port)]
+def launch_command():
+    # Read the saved port on each launch, including tray restarts.
+    args = ["-m", "gemvis.tray_server"]
     if sys.platform == "win32":
         return [sys.executable, *args]
     distro = os.getenv("WSL_DISTRO_NAME")
-    if distro and shutil.which("wsl.exe"):
+    if distro:
         return ["wsl.exe", "--distribution", distro, "--user", getpass.getuser(),
                 "--cd", str(ROOT), "--exec", sys.executable, *args]
     return None
@@ -87,11 +87,24 @@ $exists = Test-Path -LiteralPath $path
 $link = $shell.CreateShortcut($path)
 if ($exists -and $link.Description -ne 'Gemvis local server') { throw 'Shortcut conflict' }
 if ($mode -eq 'enable') {
+    $folder = Join-Path $env:LOCALAPPDATA 'Gemvis'
+    [void](New-Item -Type Directory -Path $folder -Force)
+    $source = Join-Path $project 'scripts\GemvisTray.cs'
+    $version = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.Substring(0,12)
+    $target = Join-Path $folder "GemvisTray-$version.exe"
+    if (!(Test-Path -LiteralPath $target)) {
+        $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+        $local = Join-Path $folder 'GemvisTray.cs'
+        Copy-Item -LiteralPath $source -Destination $local -Force
+        $null = & $compiler /nologo /target:winexe /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$target" $local
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot build Windows tray host' }
+    }
+    Copy-Item -LiteralPath (Join-Path $project 'frontend\public\Gemvis_icon_only.png') -Destination (Join-Path $folder 'Gemvis.png') -Force
     $link.TargetPath = $target
     $link.Arguments = $arguments
     $link.WorkingDirectory = $working
     $link.Description = 'Gemvis local server'
-    $link.WindowStyle = 7
+    $link.WindowStyle = 1
     $link.Save()
 } elseif ($mode -eq 'disable' -and $exists) {
     Remove-Item -LiteralPath $path
@@ -101,23 +114,29 @@ if (Test-Path -LiteralPath $path) { 'enabled' } else { 'disabled' }
 
 
 def startup(enabled: bool | None = None, port: int = 8000):
-    command = launch_command(port)
+    command = launch_command()
     shell = shutil.which("powershell.exe")
+    if not shell and os.getenv("WSL_DISTRO_NAME"):
+        shell = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
     if not command or not shell:
         return {"supported": False, "enabled": False}
     mode = "status" if enabled is None else "enable" if enabled else "disable"
     wsl = command[0] == "wsl.exe"
+    project = (rf"\\wsl.localhost\{os.environ['WSL_DISTRO_NAME']}" + str(ROOT).replace("/", "\\")) if wsl else str(ROOT)
+
     def quote(value):
         return "'" + value.replace("'", "''") + "'"
+
     script = (f"$mode='{mode}'\n"
-              f"$arguments={quote(subprocess.list2cmdline(command[1:]))}\n"
-              + ("$target=Join-Path $env:WINDIR 'System32\\wsl.exe'\n$working=$env:USERPROFILE\n"
-                 if wsl else f"$target={quote(command[0])}\n$working={quote(str(ROOT))}\n")
+              f"$arguments={quote(subprocess.list2cmdline(command))}\n"
+              f"$project={quote(project)}\n"
+              + ("$working=$env:USERPROFILE\n" if wsl else "$working=$project\n")
               + _SHORTCUT)
     encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
     try:
         result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-                                capture_output=True, timeout=10, check=True)
+                                capture_output=True, timeout=20, check=True,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError) as exc:
         raise HTTPException(503, "Windows startup unavailable") from exc
     status = result.stdout.strip()

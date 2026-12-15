@@ -13,6 +13,7 @@ from pathlib import Path
 
 from rdflib import Graph as RDFGraph, Namespace, URIRef, Literal, RDF
 
+from gemvis.persistence import staged_file
 from gemvis.config import EVENTS_PATH
 
 logger = logging.getLogger(__name__)
@@ -48,8 +49,8 @@ class EventLog:
             logger.error("Failed to load event log: %s", e)
 
     def save(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.rdf.serialize(destination=str(self.path), format="turtle")
+        with staged_file(self.path) as temp:
+            self.rdf.serialize(destination=str(temp), format="turtle")
 
     # ── writing ────────────────────────────────────────────────────
 

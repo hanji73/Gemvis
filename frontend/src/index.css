@@ -7007,3 +7007,66 @@ label.dir-check {
   .graph-search { max-width: calc(100% - 32px); }
   .statusbar-item code { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9ch; }
 }
+
+.editable-task, .task-edit-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.editable-task > label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.task-edit {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 5px;
+}
+.task-edit:hover { color: var(--accent-1); }
+.task-edit-form { flex-wrap: wrap; padding-block: 4px; }
+.task-edit-form input, .task-edit-form textarea {
+  flex: 1 1 110px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.task-edit-form .btn { height: 32px; padding-inline: 10px; }
+.task-edit-form + small[role=alert] { flex-basis: 100%; color: var(--danger); }
+
+.task-edit-form textarea { flex-basis: 100%; resize: vertical; line-height: 1.55; }
+.task-edit { white-space: nowrap; }
+.task-memo, .task-issue {
+  margin: 2px 0 4px 22px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.task-memo {
+  border-left: 2px solid var(--border);
+  padding-left: 9px;
+  white-space: pre-wrap;
+  max-height: 8em;
+  overflow: auto;
+}
+.task-issue { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.task-issue a { color: var(--accent-3); text-underline-offset: 3px; }
+
+.task-list .task-group-heading, .agenda-tasks .task-group-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.task-group-heading strong { overflow-wrap: anywhere; color: var(--text); }
+.task-group-heading span { flex: none; font-variant-numeric: tabular-nums; }
+.agenda-tasks .task-group-heading + li { border-top: none; }

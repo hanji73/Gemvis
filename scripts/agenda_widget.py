@@ -3,14 +3,69 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
+import shutil
+import subprocess
 from datetime import datetime
 from queue import Empty, Queue
 from threading import Event, Thread
 from urllib.parse import quote, urlparse
 from urllib.request import build_opener, ProxyHandler, Request
 import tkinter as tk
-from tkinter import font, ttk
+from tkinter import font, ttk, messagebox
 import webbrowser
+
+
+def task_title(row):
+    text = row["text"]
+    ref = row.get("github_issue")
+    parts = text.split(maxsplit=1)
+    if ref and len(parts) == 2 and parts[0].lower() == ref.lower():
+        return parts[1]
+    return text
+
+
+def task_groups(rows):
+    groups = {}
+    for row in rows:
+        repo = (row.get("github_issue") or "").partition("#")[0].lower()
+        groups.setdefault(repo, []).append(row)
+    if len(groups.keys() - {""}) < 2:
+        return [(None, rows)]
+    return list(groups.items())
+
+
+def run_windows_widget(port: int, managed: bool) -> bool:
+    """Use Windows Tk for native IME input when launched from WSL."""
+    if sys.platform != "linux" or not os.getenv("WSL_DISTRO_NAME"):
+        return False
+    try:
+        python = shutil.which("python.exe")
+        if not python or "/windowsapps/" in python.casefold():
+            # Login shortcuts may have a minimal PATH without Windows user tools.
+            profile = subprocess.check_output(
+                ["/mnt/c/Windows/System32/cmd.exe", "/d", "/u", "/c", "echo %USERPROFILE%"],
+                cwd="/mnt/c", timeout=1,
+            ).decode("utf-16le").strip()
+            home = Path(subprocess.check_output(
+                ["wslpath", "-u", profile], text=True, timeout=1
+            ).strip())
+            candidates = [home / "anaconda3/python.exe", home / "miniconda3/python.exe",
+                          *sorted(home.glob("AppData/Local/Programs/Python/Python*/python.exe"), reverse=True)]
+            python = next((str(path) for path in candidates if path.is_file()), None)
+            if not python:
+                return False
+        script = subprocess.check_output(
+            ["wslpath", "-w", os.path.abspath(__file__)], text=True, timeout=1
+        ).strip()
+        args = [python, "-I", script, "--port", str(port)]
+        if managed:
+            args.append("--managed")
+        # Inherit the manager's ready/EOF pipes. If Windows Tk cannot start,
+        # fall back to the original WSL window.
+        return subprocess.run(args).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def main(port: int, managed: bool = False):
@@ -76,6 +131,12 @@ def main(port: int, managed: bool = False):
     entry.pack(side="left", fill="x", expand=True, padx=10, pady=8)
     hint = label(entry, "오늘 할 일 입력", muted, 11)
     hint.bind("<Button-1>", lambda event: entry.focus_set())
+    editing_id = None
+    edit_field = "text"
+    edit_text = ""
+    editor = None
+    save_edit_button = None
+    cancel_edit_button = None
     add_button = button(task_form, "추가", lambda: add_task(draft.get(), "add"), accent, background)
     add_button.configure(disabledforeground="#455c67")
     add_button.pack(side="right", padx=4, pady=4)
@@ -141,6 +202,11 @@ def main(port: int, managed: bool = False):
         else:
             hint.place_forget()
         add_button.configure(state="normal" if can_edit and draft.get().strip() else "disabled")
+        if editor is not None:
+            editor.configure(state="disabled" if busy and saving_input else "normal")
+            save_edit_button.configure(state="normal" if can_edit and (edit_field == "memo" or edit_text.strip()) else "disabled")
+            cancel_edit_button.configure(state="disabled" if busy and saving_input else "normal")
+        can_edit = can_edit and (editing_id is None or selected != "tasks")
         for button, available in row_buttons:
             button.configure(state="normal" if can_edit and available else "disabled")
 
@@ -148,8 +214,11 @@ def main(port: int, managed: bool = False):
         try:
             data = json.dumps(payload).encode("utf-8") if payload is not None else None
             req = Request(base + path, data=data, method=method, headers={"Content-Type": "application/json"})
-            with opener.open(req, timeout=25) as response:
+            # The first agenda request may need to load the local embedding model.
+            with opener.open(req, timeout=90 if action == "refresh" else 25) as response:
                 result = json.load(response)
+            if action == "merge":
+                result["merged_from"] = payload["merge_from"]
             if action == "refresh":
                 # The calendar's daily endpoint rolls unfinished work forward and
                 # includes completed items, including those just synced from GitHub.
@@ -169,13 +238,19 @@ def main(port: int, managed: bool = False):
         if auto_id is not None:
             root.after_cancel(auto_id)
             auto_id = None
-        saving_input = action == "add"
+        saving_input = action in ("add", "edit")
         busy = True
         status.config(text="불러오는 중…" if action == "refresh" else "할 일 저장 중…")
         update_actions()
         Thread(target=request, args=(action, path, method, payload), daemon=True).start()
 
     def refresh():
+        nonlocal auto_id
+        if editing_id is not None:
+            if auto_id is not None:
+                root.after_cancel(auto_id)
+            auto_id = root.after(15000, refresh)
+            return
         start("refresh", "/api/agenda")
 
     def add_task(task_text, action="record", github_issue=""):
@@ -183,6 +258,73 @@ def main(port: int, managed: bool = False):
             start(action, "/api/tasks", "POST", {
                 "text": task_text.strip(), "date": datetime.now().date().isoformat(), "github_issue": github_issue,
             })
+
+    def edit_task(row, field="text"):
+        nonlocal editing_id, edit_text, edit_field
+        if busy or editing_id is not None:
+            return
+        editing_id, edit_field = row["id"], field
+        edit_text = task_title(row) if field == "text" else row.get(field, "")
+        render()
+        update_actions()
+
+    def finish_edit():
+        nonlocal editing_id, edit_text
+        if not busy:
+            editing_id, edit_text = None, ""
+            render()
+            update_actions()
+            status.configure(text="")
+        return "break"
+
+    def submit_edit():
+        if editing_id and (edit_field == "memo" or edit_text.strip()) and not busy:
+            start("edit", "/api/tasks/" + quote(editing_id, safe=""), "PATCH", {edit_field: edit_text.strip()})
+        return "break"
+
+    def inline_editor(parent, actions, compact=False):
+        nonlocal editor, save_edit_button, cancel_edit_button
+        box = tk.Text(parent, wrap="word", width=1, height=1, undo=True, font=(family, 10 if compact else 11),
+                      bg=background, fg=text, insertbackground=accent, relief="flat", highlightthickness=1,
+                      highlightcolor=accent, highlightbackground=border, padx=4, pady=3)
+        editor = box
+        box.insert("1.0", edit_text)
+        box.edit_reset()
+        box.edit_modified(False)
+        if compact:
+            box.pack(side="left", fill="x", expand=True)
+        else:
+            box.pack(fill="x", before=actions)
+        save_edit_button = button(actions, "저장", submit_edit, accent, background)
+        save_edit_button.pack(side="right", padx=(5, 0))
+        cancel_edit_button = button(actions, "취소", finish_edit, border)
+        cancel_edit_button.pack(side="right", padx=(5, 0))
+
+        def resize(_event=None):
+            lines = box.count("1.0", "end", "displaylines")
+            height = max(3 if edit_field == "memo" else 1, min(6, lines[0] if lines else 1))
+            if int(box["height"]) != height:
+                box.configure(height=height)
+
+        def changed(_event):
+            nonlocal edit_text
+            if box.edit_modified():
+                edit_text = box.get("1.0", "end-1c")
+                box.edit_modified(False)
+                resize()
+                update_actions()
+
+        box.bind("<<Modified>>", changed)
+        box.bind("<Configure>", resize)
+        if edit_field == "memo":
+            box.bind("<Control-Return>", lambda event: submit_edit())
+            label(actions, "메모 · Ctrl+Enter 저장", muted, 9).pack(side="left")
+        else:
+            box.bind("<Return>", lambda event: submit_edit())
+        box.bind("<Escape>", lambda event: finish_edit())
+        box.focus_set()
+        box.mark_set("insert", "end-1c")
+        box.see("insert")
 
     def switch(page):
         nonlocal selected
@@ -208,18 +350,67 @@ def main(port: int, managed: bool = False):
     def heading(title, color=muted):
         label(body, title, color, 10, True).pack(anchor="w", pady=(7, 5))
 
-    def card(title, active=False):
+    def card(title, active=False, editing=False):
         outer = tk.Frame(body, bg=green if active else surface)
         outer.pack(fill="x", pady=(0, 5))
         panel = tk.Frame(outer, bg="#21352f" if active else surface, padx=10, pady=9)
         panel.pack(fill="x", padx=(3 if active else 0, 0))
-        caption = label(panel, title, size=11, bold=True)
-        caption.configure(justify="left", wraplength=280)
-        caption.pack(fill="x")
-        panel.bind("<Configure>", lambda event: caption.configure(wraplength=max(100, event.width - 22)))
+        if not editing or edit_field == "memo":
+            caption = label(panel, title, size=11, bold=True)
+            caption.configure(justify="left", wraplength=280)
+            caption.pack(fill="x")
+            panel.bind("<Configure>", lambda event: caption.configure(wraplength=max(100, event.width - 22)))
         actions = tk.Frame(panel, bg=panel["bg"])
         actions.pack(fill="x", pady=(6, 0))
+        if editing:
+            inline_editor(panel, actions)
         return actions
+
+    def set_issue(row, ref):
+        start("issue", "/api/tasks/" + quote(row["id"], safe=""), "PATCH", {"github_issue": ref})
+
+    def merge_issue(row, match):
+        source = next((item for item in agenda["tasks"] if item["id"] == match["merge_from"]), None)
+        if not source or busy:
+            return
+        if messagebox.askyesno("할 일 합치기",
+                f"‘{task_title(source)}’ 카드를 ‘{task_title(row)}’에 합칠까요?\n\n"
+                "현재 제목과 날짜를 유지하고 메모와 이슈를 가져옵니다.", parent=root):
+            start("merge", "/api/tasks/" + quote(row["id"], safe="") + "/merge", "POST",
+                  {"merge_from": source["id"], "github_issue": match["reference"]})
+
+    def task_details(parent, row, before=None):
+        panel = tk.Frame(parent, bg=parent["bg"])
+        panel.pack(fill="x", before=before)
+
+        def detail(value):
+            caption = label(panel, value, muted, 9)
+            caption.configure(justify="left", wraplength=265)
+            caption.pack(fill="x", pady=(4, 0))
+            caption.bind("<Configure>", lambda event: event.widget.configure(wraplength=max(1, event.width - 2)))
+
+        memo = row.get("memo")
+        if memo:
+            detail(memo if len(memo) <= 150 else memo[:150] + "…")
+        ref = row.get("github_issue")
+        if ref:
+            repo, _, number = ref.partition("#")
+            link = tk.Frame(panel, bg=panel["bg"])
+            link.pack(fill="x", pady=(4, 0))
+            row_action(link, "연결 해제", lambda: set_issue(row, ""))
+            button(link, ref, lambda: webbrowser.open(
+                f"https://github.com/{repo}/issues/{number}")).pack(side="left")
+        elif not row.get("completed"):
+            for match in agenda["github"].get("suggestions", {}).get(row["id"], []):
+                reference = match["reference"]
+                detail("이슈 후보 · " + match["title"])
+                line = tk.Frame(panel, bg=panel["bg"])
+                line.pack(fill="x", pady=(2, 0))
+                if match.get("merge_from"):
+                    row_action(line, "할 일 합치기", lambda value=match: merge_issue(row, value))
+                else:
+                    row_action(line, "연결", lambda value=reference: set_issue(row, value))
+                label(line, reference, accent, 9).pack(side="left")
 
     def render_tasks():
         today = agenda["today"]
@@ -245,31 +436,60 @@ def main(port: int, managed: bool = False):
             count = len(agenda["github"]["items"])
             if count:
                 button(body, f"GitHub 작업 {count}건 보기", lambda: switch("github"), surface).pack()
-        for title, rows in groups.items():
-            if not rows:
-                continue
-            if title == "완료":
-                heading(f"완료   {len(rows)}", green)
-                for row in sorted(rows, key=lambda item: item.get("completed_at") or "", reverse=True):
-                    line = tk.Frame(body, bg=background)
-                    line.pack(fill="x", pady=3)
-                    row_action(line, "되돌리기", lambda task=row: task_update(task, completed=False))
-                    caption = label(line, row["text"], muted)
-                    caption.configure(justify="left", wraplength=200, font=(family, 10, "overstrike"))
-                    caption.pack(side="left", fill="x", expand=True)
-                    caption.bind("<Configure>", lambda event: event.widget.configure(wraplength=max(1, event.width - 2)))
-                continue
-            active = title == "작업 중"
-            heading(f"{title}   {len(rows)}", green if active else muted)
+        pending = groups["작업 중"] + groups["오늘"] + groups["예정"]
+        sections = task_groups(pending)
+        by_repo = len(sections) > 1
+        if not by_repo:
+            sections = [(name, groups[name]) for name in ("작업 중", "오늘", "예정") if groups[name]]
+        for title, rows in sections:
+            if by_repo:
+                heading(f"{title or '기타 할 일'}   {len(rows)}건", accent)
+            else:
+                heading(f"{title}   {len(rows)}", green if title == "작업 중" else muted)
             for row in rows:
-                actions = card(row["text"], active)
+                active = row["date"] <= today and row.get("in_progress")
+                editing = editing_id == row["id"]
+                actions = card(task_title(row), active, editing)
+                if editing:
+                    continue
+                task_details(actions.master, row, before=actions)
                 when = "오늘" if row["date"] == today else row["date"][5:].replace("-", "/")
                 if row.get("rollover_count"):
                     when = "이월 · " + row["original_date"][5:].replace("-", "/")
-                label(actions, when, muted, 9).pack(side="left")
+                if by_repo and active:
+                    when = "작업 중"
+                label(actions, when, green if active else muted, 9).pack(side="left")
                 row_action(actions, "완료", lambda task=row: task_update(task, completed=True))
                 row_action(actions, "대기로" if active else "시작",
                            lambda task=row: task_update(task, in_progress=not task.get("in_progress")))
+                row_action(actions, "수정", lambda task=row: edit_task(task))
+                row_action(actions, "메모", lambda task=row: edit_task(task, "memo"))
+
+        if done:
+            heading(f"완료   {done}", green)
+            finished = sorted(groups["완료"], key=lambda item: item.get("completed_at") or "", reverse=True)
+            for repo, rows in task_groups(finished):
+                if repo is not None:
+                    heading(f"{repo or '기타 할 일'}   {len(rows)}건")
+                for row in rows:
+                    if editing_id == row["id"] and edit_field == "memo":
+                        card(task_title(row), editing=True)
+                        continue
+                    group = tk.Frame(body, bg=background)
+                    group.pack(fill="x", pady=3)
+                    line = tk.Frame(group, bg=background)
+                    line.pack(fill="x")
+                    if editing_id == row["id"]:
+                        inline_editor(line, line, compact=True)
+                        continue
+                    row_action(line, "되돌리기", lambda task=row: task_update(task, completed=False))
+                    row_action(line, "수정", lambda task=row: edit_task(task))
+                    row_action(line, "메모", lambda task=row: edit_task(task, "memo"))
+                    task_details(group, row)
+                    caption = label(line, task_title(row), muted)
+                    caption.configure(justify="left", wraplength=200, font=(family, 10, "overstrike"))
+                    caption.pack(side="left", fill="x", expand=True)
+                    caption.bind("<Configure>", lambda event: event.widget.configure(wraplength=max(1, event.width - 2)))
 
     def render_github():
         github = agenda["github"]
@@ -281,7 +501,7 @@ def main(port: int, managed: bool = False):
         if not groups and not github.get("failed_repositories"):
             empty_note(github, "열린 이슈·PR이 없어요.")
         for repo, rows in sorted(groups.items()):
-            heading(f"{repo.rsplit('/', 1)[-1]}   {len(rows)}")
+            heading(f"{repo.rsplit('/', 1)[-1]}   {len(rows)}건")
             for row in rows:
                 issue = row["kind"] == "issue"
                 kind = "배정 이슈" if issue else "초안 PR" if row["state"] == "draft" else "내 PR"
@@ -289,12 +509,15 @@ def main(port: int, managed: bool = False):
                 url = row.get("url", "")
                 link = urlparse(url)
                 reference = f"{repo}#{row['number']} "
-                task = next((item for item in agenda["tasks"] if item.get("github_issue") == reference.strip() or item["text"].startswith(reference)), None)
+                task = next((item for item in agenda["tasks"]
+                             if (item["github_issue"].lower() == reference.strip().lower()
+                                 if issue and item.get("github_issue") is not None
+                                 else item["text"].startswith(reference))), None)
                 title = "할 일로 기록"
                 if task:
                     title = "완료" if task.get("completed") else "작업 중" if task.get("in_progress") else "기록됨"
                 issue_id = reference.strip() if issue else ""
-                row_action(actions, title, lambda value=reference + row["title"], ref=issue_id:
+                row_action(actions, title, lambda value=(row["title"] if issue else reference + row["title"]), ref=issue_id:
                            add_task(value, github_issue=ref), task is None)
                 if link.scheme == "https" and link.hostname == "github.com":
                     button(actions, "열기", lambda href=url: webbrowser.open(href)).pack(side="right")
@@ -313,6 +536,8 @@ def main(port: int, managed: bool = False):
             label(actions, when, accent).pack(side="left")
 
     def render(reset=False):
+        nonlocal editor
+        editor = None
         offset = 0 if reset else canvas.yview()[0]
         for child in body.winfo_children():
             child.destroy()
@@ -350,6 +575,18 @@ def main(port: int, managed: bool = False):
             busy = False
             if data is None:
                 status.config(text="Gemvis에 연결하지 못했어요." if action == "refresh" else "할 일을 저장하지 못했어요.")
+            elif action == "merge":
+                agenda["tasks"] = [data if item["id"] == data["id"] else item for item in agenda["tasks"]
+                                   if item["id"] != data["merged_from"]]
+                render()
+                status.config(text="할 일을 합쳤어요.")
+            elif action in ("edit", "issue"):
+                agenda["tasks"] = [data if row["id"] == data["id"] else row for row in agenda["tasks"]]
+                finish_edit()
+                if action == "issue":
+                    status.config(text="이슈를 연결했어요." if data.get("github_issue") else "이슈 연결을 해제했어요.")
+                else:
+                    status.config(text="메모를 저장했어요." if edit_field == "memo" else "할 일을 수정했어요.")
             elif action == "refresh":
                 agenda = data
                 render()
@@ -364,7 +601,9 @@ def main(port: int, managed: bool = False):
             update_actions()
             now = datetime.now()
             until_tomorrow = 86400 - (now.hour * 3600 + now.minute * 60 + now.second)
-            delay = min(300, until_tomorrow)
+            delay = 1 if action in ("merge", "issue", "add", "record", "edit") and data else min(300, until_tomorrow)
+            if action == "refresh" and data is None:
+                delay = 15
             if data is not None and agenda["today"] != now.date().isoformat():
                 delay = 1
             auto_id = root.after(delay * 1000, refresh)
@@ -402,10 +641,13 @@ def main(port: int, managed: bool = False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    from server_port import server_port
-    parser.add_argument("--port", type=int, default=server_port())
+    parser.add_argument("--port", type=int)
     parser.add_argument("--managed", action="store_true")
     args = parser.parse_args()
+    if args.port is None:
+        from server_port import server_port
+        args.port = server_port()
     if not 1 <= args.port <= 65535:
         parser.error("invalid local port")
-    main(args.port, args.managed)
+    if not run_windows_widget(args.port, args.managed):
+        main(args.port, args.managed)

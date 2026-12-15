@@ -241,7 +241,12 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ text, date, github_issue: githubIssue }),
       }),
-    update: (id: string, body: { completed?: boolean; text?: string }) =>
+    merge: (id: string, source: string, reference: string) =>
+      request<Task>(`/tasks/${encodeURIComponent(id)}/merge`, {
+        method: 'POST',
+        body: JSON.stringify({ merge_from: source, github_issue: reference }),
+      }),
+    update: (id: string, body: { completed?: boolean; text?: string; memo?: string; github_issue?: string }) =>
       request<Task>(`/tasks/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         body: JSON.stringify(body),

@@ -97,13 +97,22 @@ def github(client, token, repos):
     login, headers = github_identity(client, token)
     scope = " ".join(f"repo:{repo}" for repo in repos)
     out = []
+    complete = True
     for kind, owner in (("issue", f"assignee:{login}"), ("pr", f"author:{login}")):
         res = client.get(f"{GITHUB}/search/issues", headers=headers, params={
             "q": f"is:open is:{kind} {owner} {scope}",
-            "sort": "updated", "order": "desc", "per_page": 8,
+            "sort": "updated", "order": "desc", "per_page": 100 if kind == "issue" else 8,
         })
         res.raise_for_status()
-        for item in res.json()["items"]:
+        page = res.json()
+        if kind == "issue":
+            complete = not page.get("incomplete_results") and page.get("total_count", 0) <= len(page["items"])
+        for item in page["items"]:
+            if kind == "issue" and ("pull_request" in item or item.get("state", "open") != "open"):
+                continue
+            if kind == "issue" and "assignees" in item and not any(
+                    user.get("login", "").lower() == login.lower() for user in item["assignees"]):
+                continue
             repo = item["repository_url"].split("/repos/", 1)[-1]
             if repo.lower() not in repos:
                 continue
@@ -113,10 +122,11 @@ def github(client, token, repos):
                 state = "open"
             out.append({
                 "kind": kind, "number": item["number"], "title": item["title"],
+                "created_at": item.get("created_at"),
                 "repo": repo,
                 "url": item["html_url"], "state": state,
             })
-    return out
+    return out, complete
 
 
 def google(client, start, end):
@@ -161,7 +171,7 @@ def source(fetch):
 
 
 def sync_closed_issues(rows, credentials, open_items):
-    visible = {f"{item['repo']}#{item['number']}" for item in open_items}
+    visible = {f"{item['repo']}#{item['number']}".lower() for item in open_items if item["kind"] == "issue"}
     candidates = {}
     for task in rows:
         if task.locked_by_user:
@@ -195,7 +205,7 @@ def sync_closed_issues(rows, credentials, open_items):
     tasks.complete_closed_issues(closed)
 
 
-def github_agenda(rows=()):
+def github_agenda(rows=(), vectors=None):
     legacy, config_error = legacy_github()
     try:
         saved = load_github_credentials()
@@ -210,6 +220,7 @@ def github_agenda(rows=()):
         return {"status": "error" if config_error else "unconfigured", "items": []}
 
     items, failed = [], []
+    complete = True
     with ThreadPoolExecutor(max_workers=min(len(groups), 4)) as pool:
         requests = [
             (repos, pool.submit(source, lambda client, key=token, scope=repos: github(client, key, scope)))
@@ -220,11 +231,27 @@ def github_agenda(rows=()):
             if result["status"] == "error":
                 failed.extend(repos)
             else:
-                items.extend(result["items"])
+                group, full_page = result["items"]
+                complete = complete and full_page
+                items.extend(group)
+    issues = {}
+    for item in items:
+        created = item.pop("created_at", None)
+        if item["kind"] != "issue":
+            continue
+        try:
+            timestamp = datetime.fromisoformat(created.replace("Z", "+00:00")).timestamp()
+        except (AttributeError, ValueError):
+            complete = False
+            continue
+        ref = f"{item['repo']}#{item['number']}".lower()
+        issues[ref] = (item["title"], timestamp)
+    suggestions = tasks.match_assigned_issues(rows, issues, vectors=vectors, complete=complete and not failed and not config_error)
     if rows:
         sync_closed_issues(rows, {**legacy, **saved}, items)
     status = "error" if len(failed) == sum(len(repos) for _, repos in groups) else "ready"
     return {"status": status, "items": items,
+            **({"suggestions": suggestions} if suggestions else {}),
             **({"failed_repositories": failed} if failed else {})}
 
 
@@ -301,13 +328,14 @@ def agenda(request: Request, response: Response):
     rows = tasks.list_open_through(end.date() - timedelta(days=1))
     today_iso = today.isoformat()
     with ThreadPoolExecutor(max_workers=2) as pool:
-        git = pool.submit(github_agenda, rows)
+        git = pool.submit(github_agenda, rows, getattr(request.app.state, "task_vectors", None))
         cal = pool.submit(source, lambda client: google(client, start, end))
         github_data = git.result()
         rows = tasks.list_open_through(end.date() - timedelta(days=1))
         rows.sort(key=lambda task: (not task.in_progress, task.date != today_iso, task.date))
         return {
             "today": today.isoformat(),
-            "tasks": [{"id": t.id, "text": t.text, "date": t.date, "in_progress": t.in_progress, "github_issue": t.github_issue} for t in rows],
+            "tasks": [{"id": t.id, "text": t.text, "date": t.date, "in_progress": t.in_progress, "github_issue": t.github_issue,
+                       **({"memo": t.memo} if getattr(t, "memo", "") else {})} for t in rows],
             "github": github_data, "calendar": cal.result(),
         }
